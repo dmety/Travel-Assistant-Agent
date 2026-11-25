@@ -37,6 +37,7 @@ public class TravelClient {
     private JsonNode completion;
     private String error;
     private boolean tokenSeen;
+    private boolean progressSeen;
   }
 
   private record TranscriptEntry(String role, String text) {}
@@ -77,7 +78,6 @@ public class TravelClient {
       var cli = new TravelClient(base, ui);
       String service = cli.checkHealth();
       if (repl) {
-        ui.enterFullscreen();
         cli.runRepl(service);
         return;
       }
@@ -227,7 +227,8 @@ public class TravelClient {
    * 命令异常只提示不中断会话。
    */
   private void runRepl(String service) throws Exception {
-    ui.banner(service, base);
+    ui.println("旅行助手 · 已连接 " + service + "（" + base + "）");
+    ui.println("输入 help 查看命令，exit 退出。");
     String[] commands = {"help", "/help", "exit", "/exit", "q", "quit", "login", "register", "logout", "status",
         "attractions", "itineraries", "plan", "votes", "advice", "export", "ticket",
         "products", "orders", "order", "drive", "parking", "route", "weather", "chat", "reset", "/reset",
@@ -718,6 +719,7 @@ public class TravelClient {
     }
     List<String> images = ui.takePendingImages();
     String prompt = message.replaceAll("\\[图片\\d+已附加\\]", "").strip();
+    ui.println("你：" + (prompt.isBlank() ? "[附图问题]" : prompt));
     Map<String, Object> requestBody = new LinkedHashMap<>();
     requestBody.put("message", prompt);
     requestBody.put("history", List.copyOf(chatHistory));
@@ -740,7 +742,6 @@ public class TravelClient {
     }
 
     ChatStreamState state = new ChatStreamState();
-    ui.title("旅行助手");
     try (BufferedReader reader = new BufferedReader(
         new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
       String eventName = "message";
@@ -763,18 +764,18 @@ public class TravelClient {
       }
     } catch (java.io.IOException e) {
       if (state.tokenSeen) ui.println();
-      ui.error("连接中断，回复可能未完整返回。请重试。");
+      ui.println("游小满：[连接中断] 回复可能未完整返回，请重试。");
       return;
     }
 
     if (state.error != null) {
       if (state.tokenSeen) ui.println();
-      ui.error("回复生成中断：" + state.error);
+      ui.println("游小满：[回复中断] " + state.error);
       return;
     }
     if (state.completion == null) {
       if (state.tokenSeen) ui.println();
-      ui.error("连接已结束，但助手没有返回完整答复。请重试。");
+      ui.println("游小满：[连接结束] 没有返回完整答复，请重试。");
       return;
     }
 
@@ -783,10 +784,10 @@ public class TravelClient {
     String reply = result.path("reply").asText("");
     if (result.path("state").isObject()) chatState = result.path("state").deepCopy();
     if (state.tokenSeen) ui.println();
-    else if (!reply.isBlank()) ui.println(reply);
+    else if (!reply.isBlank()) ui.println("游小满：" + reply);
     else {
       String note = result.path("note").asText("");
-      ui.warn(note.isBlank() ? "助手暂时没有返回内容。" : note);
+      ui.println("游小满：" + (note.isBlank() ? "暂时没有返回内容。" : note));
     }
     printChatCards(result.path("cards"));
     rememberChat("user", prompt.isBlank() && !images.isEmpty() ? "[附图问题]" : prompt);
@@ -1199,12 +1200,15 @@ public class TravelClient {
     JsonNode data = json.readTree(rawData);
     switch (eventName) {
       case "progress" -> {
-        String message = data.path("message").asText("");
-        if (!message.isBlank()) ui.note(message);
+        if (!state.progressSeen) {
+          ui.println("正在查询资料…");
+          state.progressSeen = true;
+        }
       }
       case "token" -> {
         String text = data.path("text").asText("");
         if (!text.isEmpty()) {
+          if (!state.tokenSeen) ui.print("游小满：");
           ui.print(text);
           state.tokenSeen = true;
         }

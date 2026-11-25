@@ -33,6 +33,7 @@ $javaArgs = @(
     '-Dstdout.encoding=UTF-8',
     '-Dstderr.encoding=UTF-8',
     '-Dtravel.cli.forceInteractive=true',
+    '-Dtravel.cli.noColor=true',
     '-jar', $jar, $BaseUrl
 )
 & java @javaArgs
