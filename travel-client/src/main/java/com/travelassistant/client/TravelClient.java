@@ -56,6 +56,7 @@ public class TravelClient {
   private JsonNode latestChatResult;
   private JsonNode latestPlanResult;
   private int exitCode;
+  private int conversationStart;
   private List<Map<String, String>> failedChatHistory;
 
   public TravelClient(String base) {
@@ -70,6 +71,7 @@ public class TravelClient {
     this.ui = ui;
     this.transcriptFile = transcriptFile();
     loadTranscriptHistory();
+    conversationStart=transcriptHistory.size();
   }
 
   public static void main(String[] args) { System.exit(run(args)); }
@@ -84,7 +86,7 @@ public class TravelClient {
         ? ConsoleUI.interactive("help", "exit", "q", "login", "register", "logout", "status",
             "attractions", "itineraries", "plan", "votes", "advice", "export", "ticket",
             "products", "orders", "order", "drive", "parking", "route", "weather", "chat",
-            "reset", "api")
+            "copy", "map", "reset", "api")
         : ConsoleUI.plain()) {
       var cli = new TravelClient(base, ui);
       if (args.length > 1 && List.of("help", "--help", "-h").contains(args[1])) {
@@ -269,7 +271,7 @@ public class TravelClient {
     String[] commands = {"help", "/help", "exit", "/exit", "q", "quit", "login", "register", "logout", "status",
         "attractions", "itineraries", "plan", "votes", "advice", "export", "ticket",
         "products", "orders", "order", "drive", "parking", "route", "weather", "chat", "reset", "/reset",
-        "details", "/details", "history", "/history", "search", "/search", "clear", "/clear", "api"};
+        "copy", "/copy", "map", "/map", "details", "/details", "history", "/history", "search", "/search", "clear", "/clear", "api"};
     String username = null;
     while (true) {
       String line = ui.readLine((username == null ? "未登录" : username) + " > ");
@@ -290,10 +292,21 @@ public class TravelClient {
         break;
       }
       try {
+        String[] mapCommand=parseMapCommand(line);
+        if(mapCommand!=null) {
+          if(requireLogin(username))showPlanMap(mapCommand);
+          continue;
+        }
         switch (cmd) {
           case "help" -> printReplHelp(parts.length > 1 && "all".equalsIgnoreCase(parts[1]));
           case "details" -> showLatestDetails();
+          case "map" -> { if (requireLogin(username)) showPlanMap(parts); }
           case "history" -> showConversationHistory();
+          case "copy" -> {
+            String target=line.substring(parts[0].length()).strip();
+            String content=copyContent(target.isEmpty()?"last":target);
+            if(content.isBlank())ui.warn("没有可复制的内容。");else ui.copyText(content);
+          }
           case "search" -> {
             String query = line.substring(parts[0].length()).strip();
             if (query.isBlank()) ui.warn("用法：/search <关键词>，搜索本机保存的对话记录。");
@@ -496,6 +509,8 @@ public class TravelClient {
       ui.kv("status", "查看服务状态");
       ui.kv("/details", "展开最近一轮工具输出、完整攻略路线与费用来源");
       ui.kv("/search", "关键词 搜索本机保存的对话记录");
+      ui.kv("/map", "[第几天] [overview|driving|walking] 控制台内查看规划地图");
+      ui.kv("/copy", "last / conversation / plan / message 编号，复制完整文字");
       ui.kv("/history", "分页查看跨进程保存的对话记录");
       ui.kv("help all", "查看全部命令");
       ui.kv("exit", "退出 CLI");
@@ -792,7 +807,7 @@ public class TravelClient {
     if(limit>0 && reference>limit) ui.warn("参考小计 " + reference + " 元已超过预算 " + request.path("budget").asText() + " 元，超出 " + (reference-limit) + " 元");
   }
 
-  private void clearSessionHistory() { resetConversation(); transcriptHistory.clear(); }
+  private void clearSessionHistory() { resetConversation(); transcriptHistory.clear();conversationStart=0; }
 
   private void removeFailedChatAttempt() {
     if (failedChatHistory != null) {
@@ -813,11 +828,13 @@ public class TravelClient {
   }
 
   private void sendChat(String message, Duration idleTimeout, Duration totalTimeout, List<String> images) throws Exception {
+    ui.beginResponseInput();
     ui.startActivity("正在连接旅行助手");
     try {
       sendChatRequest(message, idleTimeout, totalTimeout, images);
     } finally {
       ui.stopActivity();
+      ui.endResponseInput();
     }
   }
 
@@ -927,9 +944,12 @@ public class TravelClient {
       ui.warn(note.isBlank() ? "助手暂时没有返回内容。" : note);
     }
     printChatCards(result.path("cards"));
-    if(latestPlanResult==null || !latestPlanResult.equals(result)) ui.viewLongText("助手回复 · 从头阅读",reply);
+    if(!state.tokenSeen && (latestPlanResult==null || !latestPlanResult.equals(result))) ui.viewLongText("助手回复 · 从头阅读",reply);
     rememberChat("user", prompt.isBlank() && !images.isEmpty() ? "[附图问题]" : prompt);
     if (!reply.isBlank()) rememberChat("assistant", reply);
+    for(JsonNode card:result.path("cards"))if("map_action".equals(card.path("type").asText())) {
+      JsonNode action=card.path("data");showPlanMap(new String[]{"map",action.path("day").asText("0"),action.path("mode").asText("OVERVIEW")});
+    }
   }
 
   /** 将 Agent 的结构化结果压缩成终端可读的小卡片，不输出原始 JSON 或内部过程。 */
@@ -1135,7 +1155,7 @@ public class TravelClient {
           }
           printBudgetWarning(draft.path("request"), guide);
           if (guide.path("budgetSummary").isTextual()) ui.note(guide.path("budgetSummary").asText());
-          ui.note("输入 /details 从头阅读完整方案（PgUp/PgDn 翻页，q 返回）。");
+          ui.note("输入 /details 阅读完整方案；/map 查看终端内地图，/map 2 driving 查看第二天道路路线。");
           return true;
         }
         JsonNode days = draft.path("dailySchedules");
@@ -1189,7 +1209,7 @@ public class TravelClient {
 
   void rememberResult(JsonNode result) {
     // A new trip/reset must not expose the previous trip through /details.
-    if ("start".equals(result.path("state").path("planning").path("_intent").asText())) latestPlanResult = null;
+    if ("start".equals(result.path("state").path("planning").path("_intent").asText())) { latestPlanResult = null;conversationStart=transcriptHistory.size(); }
     latestChatResult = result.deepCopy();
     for (JsonNode card : result.path("cards")) {
       if ("PLAN_DRAFT".equals(card.path("intent").asText()) && findPlanDraft(card.path("data")) != null)
@@ -1199,6 +1219,88 @@ public class TravelClient {
 
   JsonNode detailsResult() {
     return latestPlanResult != null ? latestPlanResult : latestChatResult;
+  }
+
+  static String[] parseMapCommand(String text) {
+    var match=java.util.regex.Pattern.compile("^(?:查看|显示|打开)(?:第([一二三四五六七八九十两0-9]+)天|全程)?(?:(步行|走路|驾车|开车|打车|驾驶|概览|顺序)(?:导航|路线)?)?(?:地图|规划图|路线图)[。！!]?$").matcher(text.strip());
+    if(!match.matches())return null;
+    int day=0;
+    if(match.group(1)!=null) {
+      String value=match.group(1).replace('两','二');
+      if(value.matches("[0-9]+")) { try { day=Integer.parseInt(value); }catch(NumberFormatException e){throw new IllegalArgumentException("日期数字过大");} }
+      else if(value.equals("十"))day=10;
+      else if(value.contains("十")) {
+        String[] parts=value.split("十",-1);
+        if(parts.length!=2 || parts[0].length()>1 || parts[1].length()>1)throw new IllegalArgumentException("无法识别地图日期");
+        day=(parts[0].isEmpty()?1:"一二三四五六七八九".indexOf(parts[0])+1)*10+(parts[1].isEmpty()?0:"一二三四五六七八九".indexOf(parts[1])+1);
+      } else { if(value.length()!=1)throw new IllegalArgumentException("无法识别地图日期");day="一二三四五六七八九".indexOf(value)+1; }
+      if(day<=0)throw new IllegalArgumentException("地图日期必须大于0");
+    }
+    String mode=switch(match.group(2)==null?"":match.group(2)) { case "步行","走路" -> "WALKING";case "驾车","开车","打车","驾驶" -> "DRIVING";default -> "OVERVIEW"; };
+    return new String[]{"map",String.valueOf(day),mode};
+  }
+
+  private void showPlanMap(String[] args) throws Exception {
+    JsonNode result=detailsResult(), draft=null;
+    if(result!=null) for(JsonNode card:result.path("cards")) {
+      JsonNode found=findPlanDraft(card.path("data")); if(found!=null)draft=found;
+    }
+    if(draft==null) { ui.warn("请先生成旅行方案，再输入 /map。"); return; }
+    if("revision_pending".equals(chatState==null?"":chatState.path("planning").path("_phase").asText())) {
+      ui.warn("需求已修改，请先重排方案再看地图，避免展示过期路线。");return;
+    }
+    final JsonNode plan=draft;
+    List<JsonNode> days=new ArrayList<>();plan.path("guide").path("days").forEach(days::add);
+    if(days.isEmpty()) { ui.warn("方案没有逐日地图数据。");return; }
+    int selected=args.length>1?Integer.parseInt(args[1]):0;
+    if(selected<0 || selected>days.size())throw new IllegalArgumentException("日期超出本次行程范围");
+    String mode=args.length>2?args[2].toUpperCase(java.util.Locale.ROOT):"OVERVIEW";
+    if(!List.of("OVERVIEW","DRIVING","WALKING").contains(mode))throw new IllegalArgumentException("地图模式：overview 顺序示意、driving 道路路线、walking 步行路线");
+    class MapSession implements ConsoleUI.MapSource {
+      int day=selected;
+      Integer zoom;
+      Double lon,lat;
+      ConsoleUI.MapFrame last;
+      public ConsoleUI.MapFrame load(String action) throws Exception {
+        if(action.equals("n") || action.equals("p")) { day=Math.floorMod(day+(action.equals("n")?1:-1),days.size()+1);zoom=null;lon=null;lat=null; }
+        if(action.equals("r")) { zoom=null;lon=null;lat=null; }
+        if(action.equals("+"))zoom=Math.min(17,(zoom==null?12:zoom)+1);
+        if(action.equals("-"))zoom=Math.max(3,(zoom==null?12:zoom)-1);
+        if(action.startsWith("\u001b[") && lon!=null) {
+          if(zoom==null)zoom=12;
+          double delta=360.0/Math.pow(2,zoom)*0.5;
+          if(action.equals("\u001b[C"))lon+=delta; if(action.equals("\u001b[D"))lon-=delta;
+          if(action.equals("\u001b[A"))lat+=delta*0.7; if(action.equals("\u001b[B"))lat-=delta*0.7;
+          lon=Math.max(-180,Math.min(180,lon));lat=Math.max(-85,Math.min(85,lat));
+        }
+        List<String> names=new ArrayList<>();
+        String hotel=chatState==null?"":chatState.path("planning").path("details").path("hotel").asText("");
+        if(!hotel.isBlank()) names.add(hotel);
+        for(JsonNode d:days)if(day==0 || d.path("dayIndex").asInt()==day)
+          for(JsonNode slot:d.path("slots"))if("VISIT".equals(slot.path("kind").asText()))names.add(slot.path("title").asText());
+        if(names.isEmpty())throw new IllegalArgumentException("这一天没有可定位的景点或具体酒店，请补充酒店后重试");
+        if(!mode.equals("OVERVIEW") && !hotel.isBlank() && names.size()>1)names.add(hotel);
+        if(mode.equals("OVERVIEW")) { var unique=new java.util.LinkedHashSet<>(names);names=new ArrayList<>(unique); }
+        if(names.size()>10)throw new IllegalArgumentException("概览超过10个地点，请使用 /map 第几天 分日查看");
+        Map<String,Object> body=new LinkedHashMap<>();body.put("city",plan.path("destination").asText());body.put("names",List.copyOf(names));body.put("mode",mode);body.put("width",ui.mapPixelWidth());body.put("height",ui.mapPixelHeight());
+        if(zoom!=null)body.put("zoom",zoom);if(lon!=null && zoom!=null) { body.put("lon",lon);body.put("lat",lat); }
+        var request=HttpRequest.newBuilder(URI.create(base+"/api/location/cli-map")).timeout(java.time.Duration.ofSeconds(90)).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+        var response=send(request);
+        if(response.statusCode()!=200)throw new IllegalStateException("地图服务返回 HTTP "+response.statusCode()+"，请核对具体地点和地图权限；未使用示意图冒充实际路线");
+        JsonNode data=json.readTree(response.body());
+        byte[] bytes=java.util.Base64.getDecoder().decode(data.path("image").asText());
+        var image=javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+        if(image==null)throw new IllegalStateException("地图图片无效");
+        StringBuilder legend=new StringBuilder(data.path("notice").asText());
+        if(hotel.isBlank())legend.append("；未选定具体酒店，酒店接驳端点未绘制");
+        double sumLon=0,sumLat=0;int i=0;
+        for(JsonNode point:data.path("points")) { legend.append(" · ").append((char)('A'+i++)).append(" ").append(point.path("name").asText());sumLon+=point.path("lon").asDouble();sumLat+=point.path("lat").asDouble(); }
+        if(lon==null && i>0) { lon=sumLon/i;lat=sumLat/i; }
+        legend.append(" · 高德地图 GCJ-02 · ").append(data.path("queriedAt").asText());
+        return new ConsoleUI.MapFrame(image,"行程地图 · "+(day==0?"全程概览":"第"+day+"天")+" · "+mode,legend.toString());
+      }
+    }
+    ui.viewMap(new MapSession());
   }
 
   private void showLatestDetails() {
@@ -1315,6 +1417,31 @@ public class TravelClient {
     return amount.signum() == 0 ? "—" : amount.stripTrailingZeros().toPlainString() + " 元";
   }
 
+  String copyContent(String target) {
+    if(target.equals("last")) {
+      for(int i=transcriptHistory.size()-1;i>=conversationStart;i--)if(transcriptHistory.get(i).role().equals("assistant"))return transcriptHistory.get(i).text();
+      return "";
+    }
+    if(target.equals("conversation")) {
+      StringBuilder text=new StringBuilder();
+      for(int i=Math.min(conversationStart,transcriptHistory.size());i<transcriptHistory.size();i++) {
+        var item=transcriptHistory.get(i);text.append(item.role().equals("user")?"你：":"助手：").append(item.text()).append("\n\n");
+      }return text.toString().stripTrailing();
+    }
+    if(target.equals("plan")) {
+      if(latestPlanResult==null)return "";
+      for(JsonNode card:latestPlanResult.path("cards")) {
+        JsonNode draft=findPlanDraft(card.path("data"));if(draft!=null)return draft.path("guideText").asText("");
+      }return "";
+    }
+    if(target.matches("message [0-9]+")) {
+      int index=Integer.parseInt(target.substring(8))-1;
+      if(index>=0 && index<transcriptHistory.size())return transcriptHistory.get(index).text();
+      throw new IllegalArgumentException("消息编号超出历史记录范围");
+    }
+    throw new IllegalArgumentException("用法：/copy last|conversation|plan|message 编号");
+  }
+
   private void showConversationHistory() {
     if (transcriptHistory.isEmpty()) { ui.warn("本机还没有保存的对话记录。"); return; }
     StringBuilder history = new StringBuilder();
@@ -1386,7 +1513,7 @@ public class TravelClient {
           state.tokenSeen = true;
         }
       }
-      case "done" -> state.completion = data;
+      case "done" -> {ui.endResponseInput();state.completion = data;}
       case "error" -> state.error = data.path("message").asText("回复生成中断，请重试。");
       default -> {
         // 忽略未知事件，便于以后给流式接口增加兼容字段。
@@ -1398,7 +1525,7 @@ public class TravelClient {
     String trimmed = text == null ? "" : text.strip();
     if (trimmed.isEmpty()) return;
     transcriptHistory.add(new TranscriptEntry(role, trimmed));
-    while (transcriptHistory.size() > 2000) transcriptHistory.removeFirst();
+    while (transcriptHistory.size() > 2000) {transcriptHistory.removeFirst();conversationStart=Math.max(0,conversationStart-1);}
     if (trimmed.length() > 240) trimmed = trimmed.substring(0, 240);
     chatHistory.add(Map.of("role", role, "text", trimmed));
     while (chatHistory.size() > 8) chatHistory.remove(0);
@@ -1447,6 +1574,7 @@ public class TravelClient {
   }
 
   private void resetConversation() {
+    conversationStart=transcriptHistory.size();
     chatHistory.clear();
     chatState = null;
     latestChatResult = null;
