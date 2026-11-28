@@ -71,6 +71,13 @@ class ChatToolsTest {
         "KB", List.of("KB"), "KNOWN", "KNOWN", lat == null ? null : "GCJ-02");
   }
 
+  @Test void namedPalaceSearchSelectsScenicEntityInsteadOfMerchant() {
+    when(store.available()).thenReturn(true);
+    when(store.findByNameInCity("故宫","北京")).thenReturn(List.of(kbAttraction("故宫商店","4.9",null,"unverified"),kbAttraction("故宫博物院","4.9",null,"unverified")));
+    var result=tools.execute("search_attractions","{\"city\":\"北京\",\"keywords\":[\"故宫\"]}");
+    assertThat(result.ok()).isTrue();
+    assertThat(result.summary()).contains("故宫博物院").doesNotContain("故宫商店");
+  }
   @Test
   @DisplayName("核实地名：命中时给出城市，未命中时如实说没查到")
   void resolvePlace() {
@@ -456,6 +463,24 @@ class ChatToolsTest {
         .containsEntry("destination", "武汉")
         .containsEntry("days", 3)
         .containsEntry("travelers", 2);
+  }
+
+  @Test
+  @DisplayName("人均预算按人数折算为全团预算后再进入行程核算")
+  void planConvertsPerPersonBudgetToGroupTotal() {
+    when(orchestrator.dispatch(any(DispatchRequest.class))).thenReturn(ok("PLAN_DRAFT",
+        "builtin.planning", planFact()));
+    when(orchestrator.contractBody(any())).thenReturn(Map.of("facts", List.of()));
+
+    ChatTools.Outcome outcome = tools.execute("draft_itinerary",
+        "{\"city\":\"武汉\",\"days\":3,\"travelers\":2,\"budget\":1000,"
+            + "\"details\":{\"budgetScope\":\"per_person\"}}");
+
+    assertThat(outcome.ok()).isTrue();
+    assertThat(outcome.summary()).contains("人均1000元 × 2人 = 全团2000元");
+    ArgumentCaptor<DispatchRequest> captor = ArgumentCaptor.captor();
+    verify(orchestrator).dispatch(captor.capture());
+    assertThat(captor.getValue().context()).containsEntry("budget", new java.math.BigDecimal("2000"));
   }
 
   @Test
