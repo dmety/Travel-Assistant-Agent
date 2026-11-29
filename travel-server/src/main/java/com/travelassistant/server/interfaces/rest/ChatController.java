@@ -124,7 +124,8 @@ public class ChatController {
           "message 过长：最多 " + MAX_MESSAGE_CHARS + " 字，请精简后重试");
     }
 
-    response.setHeader("Cache-Control", "no-cache");
+    response.setHeader("Cache-Control", "no-cache, no-transform");
+    response.setHeader("X-Accel-Buffering", "no");
     List<ConversationTurn> suppliedHistory = request.history() == null ? List.of() : request.history();
     List<ConversationTurn> history = suppliedHistory.size() > MAX_HISTORY_TURNS
         ? suppliedHistory.subList(suppliedHistory.size() - MAX_HISTORY_TURNS, suppliedHistory.size())

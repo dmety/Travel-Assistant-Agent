@@ -72,6 +72,64 @@ class ChatAgentTest {
     verify(tools,never()).execute(eq("draft_itinerary"),any(),anyList(),any());
   }
 
+  @Test void intakeStreamsSavedConditionsBeforeWeatherToolFinishes() {
+    when(model.complete(any(),any())).thenReturn("{\"intent\":\"update\",\"city\":\"武汉\",\"weatherRequest\":\"查天气\"}");
+    var emitted=new StringBuilder();
+    when(tools.execute(eq("get_weather"),any())).thenAnswer(inv -> {
+      assertThat(emitted.toString()).contains("目的地武汉","预算金额","正在查询").doesNotContain("预报结果");
+      return new ChatTools.Outcome(true,"预报结果已返回",null);
+    });
+    var result=agent.chatStream("补充武汉并查天气",List.of(),new ConversationState("武汉",3,1,null,List.of(),Map.of("_structured",true,"_phase","collecting")),emitted::append);
+    assertThat(emitted.toString()).contains("预报结果已返回");
+    assertThat(emitted.toString().split("【规划条件待确认】",-1)).hasSize(2);
+    assertThat(result.reply()).contains("预报结果已返回");
+  }
+
+  @Test void weatherRunsWhileBudgetIsStillMissingAndFollowUpRemembersQuestion() {
+    when(model.complete(any(),any())).thenReturn("{\"intent\":\"weather\",\"city\":\"武汉\",\"weatherRequest\":\"查三天天气\",\"details\":{\"origin\":\"黄石\"}}");
+    when(tools.execute(eq("get_weather"),any())).thenReturn(new ChatTools.Outcome(true,"武汉预报已返回，覆盖日期以结果为准",null));
+    var state=new ConversationState("武汉",3,1,null,List.of(),Map.of("_structured",true,"_phase","collecting"));
+    var result=agent.chat("从黄石出发，查三天天气",List.of(),state);
+    assertThat(result.reply()).contains("预算金额","天气查询","武汉预报");
+    assertThat(result.state().planning()).containsKeys("_lastQuestion","_weatherQueriedKey");
+    verify(tools).execute(eq("get_weather"),any());verify(model,never()).chat(anyList(),anyList(),anyInt());
+  }
+  @Test void semanticMapActionDoesNotReplanOrModifyTravelMode() {
+    when(model.complete(any(),any())).thenReturn("{\"intent\":\"question\",\"uiAction\":{\"type\":\"MAP_VIEW\",\"day\":2,\"mode\":\"WALKING\"}}");
+    var result=agent.chat("看看第二天步行怎么走的地图",List.of(),ConversationState.empty());
+    assertThat(result.cards()).hasSize(1);assertThat(result.cards().get(0).type()).isEqualTo("map_action");
+    org.mockito.Mockito.verifyNoInteractions(tools);verify(model,never()).chat(anyList(),anyList(),anyInt());
+  }
+  @Test void streamPublishesBeforeModelReturnsAndDoesNotReplayFinalReply() {
+    when(model.complete(any(),any())).thenReturn("{\"intent\":\"question\"}");
+    var emitted=new StringBuilder();
+    String first="这是一段用于验证真正流式输出的旅行建议，第一段尚未生成完毕时就应当看到文字。";
+    String second="接下来继续补充交通和休息安排，最终正文只出现一次。";
+    when(model.chatStream(anyList(),anyList(),anyInt(),any())).thenAnswer(inv -> {
+      java.util.function.Consumer<String> callback=inv.getArgument(3);
+      callback.accept(first);
+      assertThat(emitted.toString()).isNotEmpty().isNotEqualTo(first);
+      callback.accept(second);
+      assertThat(emitted.toString()).contains("旅行建议").doesNotContain("最终正文只出现一次");
+      return say(first+second);
+    });
+    var result=agent.chatStream("给我一些旅行建议",List.of(),ConversationState.empty(),emitted::append);
+    assertThat(emitted.toString()).isEqualTo(result.reply()).isEqualTo(first+second);
+  }
+
+  @Test void streamedSplitLinksAreRemovedAndWeekdaysCorrected() {
+    when(model.complete(any(),any())).thenReturn("{\"intent\":\"question\"}");
+    var emitted=new StringBuilder();
+    when(model.chatStream(anyList(),anyList(),anyInt(),any())).thenAnswer(inv -> {
+      java.util.function.Consumer<String> callback=inv.getArgument(3);
+      callback.accept("出行提醒：2026年12月6日是周");callback.accept("六。请核实预约。h");
+      callback.accept("ttps://example.invalid/ticket ");callback.accept("保留出行前核验和休息时间。");
+      return say("出行提醒：2026年12月6日是周六。请核实预约。https://example.invalid/ticket 保留出行前核验和休息时间。");
+    });
+    var result=agent.chatStream("给我一些旅行建议",List.of(),ConversationState.empty(),emitted::append);
+    assertThat(emitted.toString()).isEqualTo(result.reply()).contains("周日").doesNotContain("example.invalid","https");
+  }
+
   @Test void staleProviderScheduleCannotClaimRevisionWasApplied() {
     when(model.complete(any(),any())).thenReturn("{\"intent\":\"update\",\"details\":{\"restDays\":[1,3],\"onlyMustVisit\":true}}");
     when(model.chat(anyList(),anyList(),anyInt())).thenReturn(call("p","draft_itinerary","{\"city\":\"北京\"}"));

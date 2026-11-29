@@ -9,6 +9,29 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.assertj.core.api.Assertions.*;
 
 class TripRequirementsTest {
+  @Test void firstTripCannotBypassCollectionWhenModelCallsItAnUpdate() {
+    var model=mock(DeepSeekClient.class);when(model.configured()).thenReturn(true);
+    when(model.complete(anyString(),anyString())).thenReturn("{\"intent\":\"update\",\"city\":\"武汉\",\"days\":3}");
+    var result=TripRequirements.update(model,new ObjectMapper(),ConversationState.empty(),"我要去武汉玩3天");
+    assertThat(result.planning()).containsEntry("_phase","collecting");
+  }
+  @Test void shortAnswerUsesPendingQuestionAndConfirmedValuesSurvivePlanningConfirmation() {
+    var model=mock(DeepSeekClient.class);when(model.configured()).thenReturn(true);
+    when(model.complete(anyString(),anyString())).thenReturn("{\"intent\":\"update\",\"details\":{\"budgetScope\":\"group_total\",\"seniors\":0,\"children\":0}}","{\"intent\":\"question\"}");
+    var old=new ConversationState("武汉",3,1,new java.math.BigDecimal("1000"),java.util.List.of(),java.util.Map.of("_structured",true,"_phase","collecting","_lastQuestion","预算口径和老人和儿童人数？","details",java.util.Map.of("origin","黄石","transportPreference","由助手安排"),"departDate","2026-11-30"));
+    var updated=TripRequirements.update(model,new ObjectMapper(),old,"总额，0",java.util.List.of(new com.travelassistant.server.application.intent.ConversationTurn("assistant","预算口径和老人和儿童人数？")));
+    var confirmed=TripRequirements.update(model,new ObjectMapper(),updated,"出方案");
+    assertThat(confirmed.planning()).containsEntry("_intent","confirm");
+    assertThat(TripRequirements.summary(confirmed)).contains("关键条件已齐","全团预算1000元","老人0位","儿童0位");
+    verify(model,atLeastOnce()).complete(anyString(),contains("上轮补问=预算口径和老人和儿童人数？"));
+  }
+  @Test void youngSoloAdultDoesNotBecomeInterestAndBudgetScopeDoesNotBlock() {
+    var model=mock(DeepSeekClient.class);when(model.configured()).thenReturn(true);
+    when(model.complete(anyString(),anyString())).thenReturn("{\"intent\":\"update\",\"travelers\":1,\"budget\":1000,\"preferences\":[\"年轻人\"]}");
+    var updated=TripRequirements.update(model,new ObjectMapper(),ConversationState.empty(),"就我一个人，预算1000元，我是年轻人");
+    assertThat(updated.preferences()).doesNotContain("年轻人");
+    assertThat(TripRequirements.summary(updated)).doesNotContain("预算口径（全团总额还是人均）","老人和儿童人数");
+  }
   @Test void unbookedHotelAreaDoesNotBecomeConfirmedRouteEndpoint() {
     var model=mock(DeepSeekClient.class); when(model.configured()).thenReturn(true);
     when(model.complete(anyString(),anyString())).thenReturn("{\"intent\":\"update\",\"details\":{\"hotel\":\"王府井附近\"}}");

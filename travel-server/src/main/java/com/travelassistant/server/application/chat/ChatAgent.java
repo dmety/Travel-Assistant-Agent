@@ -129,20 +129,26 @@ public class ChatAgent {
     // 否则第二轮「4天3人」会照着济南/成都排一版跨省草案
     FamousPlaces.Entry activePlace = activePlace(text, history);
     known = reconcile(known, activePlace);
-    if (attachedImages.isEmpty()) known = TripRequirements.update(model, mapper, known, text);
+    if (attachedImages.isEmpty()) known = TripRequirements.update(model, mapper, known, text, history);
     if ("question".equals(known.planning().get("_intent")) && known.planning().get("_budgetSummary") instanceof String summary
         && text.matches("(?s).*(包含|够不够|够吗|预算缺口).*" )
         && text.matches("(?s).*(费用|预算|高铁|住宿|元).*")) {
       if (onDelta != null) onDelta.accept(summary);
       return new ChatReply(summary, List.of(), List.of(), known, "agent", null);
     }
+    if(Boolean.TRUE.equals(known.planning().get("_understandingError")) && known.planning().containsKey("_lastQuestion"))return new ChatReply("这轮需求未能可靠识别，已保留之前的条件。请换一种说法补充；没有清空需求或开始新规划。",List.of(),List.of(),known,"agent",null);
     known = migrateLegacyPhase(known, text, history);
+    if(known.planning().get("_uiAction") instanceof Map<?,?> action && "MAP_VIEW".equals(action.get("type"))) {
+      Object day=action.get("day"),mode=action.get("mode");
+      if(day instanceof Number n && n.intValue()>=0 && n.intValue()<=30 && List.of("OVERVIEW","WALKING","DRIVING").contains(mode))
+        return new ChatReply("打开所选行程地图。",List.of(new ChatTools.Card("map_action","MAP_VIEW",Map.of("day",n.intValue(),"mode",mode))),List.of(),known,"agent",null);
+    }
     boolean structured = Boolean.TRUE.equals(known.planning().get("_structured"));
     String intent = String.valueOf(known.planning().getOrDefault("_intent", ""));
     boolean collecting = PlanningPhase.of(known) == PlanningPhase.COLLECTING;
     boolean confirmed = intent.equals("confirm") || intent.equals("preview");
-    if (structured && attachedImages.isEmpty() && (intent.equals("start") || collecting && intent.equals("update"))) {
-      return new ChatReply(TripRequirements.summary(known), List.of(), List.of(), known, "agent", null);
+    if (structured && attachedImages.isEmpty() && (intent.equals("start") || collecting && (intent.equals("update") || intent.equals("weather") && known.city()!=null && known.planning().containsKey("weatherRequest")))) {
+      return intakeReply(known,onDelta);
     }
     if (text.isEmpty() && attachedImages.isEmpty()) {
       return new ChatReply("想聊点什么？说个城市和天数，我来排行程。", List.of(), List.of(),
@@ -170,18 +176,17 @@ public class ChatAgent {
 
     for (int step = 0; step < MAX_STEPS; step++) {
       ModelTurn turn;
+      StreamingReply streaming = onDelta == null ? null : new StreamingReply(onDelta);
       try {
-        // 模型常在工具调用前先写「我来帮你安排」。先缓存这一轮的 token，确认它不是
-        // 工具调用前言后再显示，避免前言、工具长摘要和结构化攻略卡连着重复三遍。
-        StringBuilder streamedTurn = onDelta == null ? null : new StringBuilder();
+        // Forward cleaned stable prefixes while the upstream model is still producing tokens.
         if (onDelta == null) {
           turn = attachedImages.isEmpty()
               ? model.chat(messages, ChatTools.SPECS, REPLY_TOKENS)
               : model.chat(messages, ChatTools.SPECS, REPLY_TOKENS, model.visionModel());
         } else {
           turn = attachedImages.isEmpty()
-              ? model.chatStream(messages, ChatTools.SPECS, REPLY_TOKENS, streamedTurn::append)
-              : model.chatStream(messages, ChatTools.SPECS, REPLY_TOKENS, model.visionModel(), streamedTurn::append);
+              ? model.chatStream(messages, ChatTools.SPECS, REPLY_TOKENS, streaming::append)
+              : model.chatStream(messages, ChatTools.SPECS, REPLY_TOKENS, model.visionModel(), streaming::append);
         }
       } catch (AgentUnavailableException e) {
         log.warn("对话 Agent 调用失败：{}", e.getMessage());
@@ -196,11 +201,12 @@ public class ChatAgent {
       if (!turn.wantsTools()) {
         ChatReply completed = reply(lastContent, cards, trace, carried, null);
         if (onDelta != null && completed.reply() != null) {
-          onDelta.accept(completed.reply());
+          streaming.finish(completed.reply());
         }
         return completed;
       }
       if (onDelta != null) {
+        streaming.finish(clean(turn.content()));
         if (turn.content().isBlank()) {
           String planned = turn.toolCalls().stream().map(call -> label(call.name()))
               .distinct().limit(4).reduce((left, right) -> left + "、" + right).orElse("资料");
@@ -252,6 +258,7 @@ public class ChatAgent {
         }
         // 用户定案：所有子 Agent 收集到的信息全量交给主 Agent 整理草案，再由评委投票。
         // vote_plan 因此会收到此前工具产生的全部卡片；其他工具不感知这个内部字段。
+        if(onDelta!=null && "draft_itinerary".equals(call.name()))onDelta.accept("正在生成逐日安排并检查交通、费用与已确认条件…\n");
         ChatTools.Outcome outcome = switch (call.name() == null ? "" : call.name()) {
           case "vote_plan" -> tools.execute(call.name(), args, new ArrayList<>(cards));
           case "search_attractions", "list_attractions", "get_inspiration", "draft_itinerary" ->
@@ -407,6 +414,38 @@ public class ChatAgent {
   private static boolean isWeatherLookup(String text) {
     return text != null && List.of("天气", "下雨", "降雨", "气温", "温度", "天气预报", "不下雨")
         .stream().anyMatch(text::contains);
+  }
+
+  private ChatReply intakeReply(ConversationState state,Consumer<String> delta) {
+    String summary=TripRequirements.summary(state);
+    Map<String,Object> planning=new LinkedHashMap<>(state.planning());
+    planning.put("_lastQuestion",summary);
+    if(delta!=null)delta.accept(summary);
+    List<ChatTools.Card> cards=new ArrayList<>();List<ChatReply.ToolTrace> traces=new ArrayList<>();
+    String weather=String.valueOf(planning.getOrDefault("weatherRequest",""));
+    String weatherKey=state.city()+":"+planning.getOrDefault("departDate","")+":"+state.days();
+    if(!weather.isBlank() && state.city()!=null && !weatherKey.equals(planning.get("_weatherQueriedKey"))) {
+      try {
+        if(delta!=null)delta.accept("\n\n正在查询旅行日期的天气预报…\n");
+        var result=tools.execute("get_weather",mapper.writeValueAsString(Map.of("city",state.city())));
+        if(result!=null) {
+          if(result.card()!=null)cards.add(result.card());
+          summary+="\n\n天气查询："+result.summary();
+          if(result.card()!=null && planning.containsKey("departDate") && state.days()!=null) {
+            JsonNode forecast=mapper.valueToTree(result.card().data());
+            java.util.Set<String> dates=new java.util.HashSet<>();for(JsonNode day:forecast.path("days"))dates.add(day.path("date").asText());
+            var start=java.time.LocalDate.parse(planning.get("departDate").toString());
+            List<String> missing=new ArrayList<>();for(int i=0;i<Math.min(30,state.days());i++)if(!dates.contains(start.plusDays(i).toString()))missing.add(start.plusDays(i).toString());
+            if(!missing.isEmpty())summary+="\n本次预报未覆盖的旅行日期："+String.join("、",missing)+"；未查询到，不代表晴天或适合出行。";
+          }
+          if(result.ok())planning.put("_weatherQueriedKey",weatherKey);
+        }
+      }catch(Exception unavailable) {summary+="\n天气暂未查询成功；此请求仍保留，不能判断旅行日期晴雨。";}
+    }
+    var updated=new ConversationState(state.city(),state.days(),state.travelers(),state.budget(),state.preferences(),planning);
+    if(delta!=null && summary.length()>String.valueOf(planning.get("_lastQuestion")).length())
+      delta.accept(summary.substring(String.valueOf(planning.get("_lastQuestion")).length()));
+    return new ChatReply(summary,cards,traces,updated,"agent",null);
   }
 
   private ChatReply reply(String content, List<ChatTools.Card> cards,
@@ -709,6 +748,28 @@ public class ChatAgent {
       matcher.appendReplacement(out,java.util.regex.Matcher.quoteReplacement(replacement));
     }
     matcher.appendTail(out); return out.toString();
+  }
+
+  /** A short look-behind protects split URLs, formatting markers and date/weekday pairs.
+   * No whole-turn buffering: every stable prefix is published inside the model callback. */
+  private final class StreamingReply {
+    private static final int TAIL = 24;
+    private final StringBuilder raw = new StringBuilder();
+    private final Consumer<String> output;
+    private int emitted;
+    StreamingReply(Consumer<String> output) { this.output=output; }
+    void append(String token) {
+      if(token==null || token.isEmpty())return;
+      raw.append(token);
+      String value=clean(raw.toString());
+      if(value!=null)publish(value,Math.max(0,value.length()-TAIL));
+    }
+    void finish(String value) { if(value!=null)publish(value,value.length()); }
+    private void publish(String value,int end) {
+      // Never split a UTF-16 surrogate pair at the streaming boundary.
+      if(end>0 && end<value.length() && Character.isHighSurrogate(value.charAt(end-1)))end--;
+      if(end>emitted) { output.accept(value.substring(emitted,end));emitted=end; }
+    }
   }
 
   private String clean(String content) {

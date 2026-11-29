@@ -13,9 +13,14 @@ final class TripRequirements {
   private TripRequirements() {}
 
   static ConversationState update(DeepSeekClient model, ObjectMapper mapper, ConversationState old, String text) {
+    return update(model,mapper,old,text,List.of());
+  }
+
+  static ConversationState update(DeepSeekClient model,ObjectMapper mapper,ConversationState old,String text,
+      List<com.travelassistant.server.application.intent.ConversationTurn> history) {
     // Intent belongs to the current turn; an extraction failure must not replay a previous confirm/update.
     if (Boolean.TRUE.equals(old.planning().get("_structured"))) {
-      Map<String,Object> safe=new LinkedHashMap<>(old.planning()); safe.put("_intent","question");
+      Map<String,Object> safe=new LinkedHashMap<>(old.planning()); safe.put("_intent","question");safe.remove("_uiAction");safe.remove("_understandingError");
       old=new ConversationState(old.city(),old.days(),old.travelers(),old.budget(),old.preferences(),safe);
     }
     if (model == null || !model.configured() || text.isBlank()) return old;
@@ -23,11 +28,18 @@ final class TripRequirements {
       String raw = model.complete("""
           你只提取旅行需求，不回答用户，不查询事实。输出一个JSON对象，不要Markdown。
           intent只能是 start/update/confirm/preview/weather/question；否定句如不要规划是question。
-          已有需求用来理解指代，只输出当前用户明确新增或修改的字段，没说的省略，不猜日期或景点。
+          已有需求是唯一已保存状态，历史助手正文不能当作已保存字段。结合上轮补问及最近对话理解简短回答，只输出本轮明确修改。
+          如上轮问预算口径和老幼人数，用户答“总额，0”，应更新budgetScope=group_total、seniors=0、children=0；有歧义才追问。
+          “出方案”“生成方案”“就这样安排吧”是confirm；“不要生成”“先解释”是question。
+          “就我一个人，我是年轻人”表示1名年轻成人，无老幼；年龄身份不可写入preferences。
+          交通由助手安排时写transportPreference=由助手安排，不伪装成用户选择的公共交通。
+          本轮要求天气必须保留weatherRequest、includeWeather，不能因预算未补齐而丢弃。
+          只查看地图时intent=question，额外输出uiAction={"type":"MAP_VIEW","day":第几天整数或全程0,"mode":"OVERVIEW或WALKING或DRIVING"}。如“看看第二天怎么走的地图”“查看第二天道路路线”，不修改交通偏好，不重排方案。
+          可以输出evidence对象，字段名映射到本轮对应原话；不凭空补充值，不猜日期和景点。
           字段：intent,city(目的地，绝不能把出发地当目的地),days,travelers,budget,preferences(字符串数组),
           departDate/returnDate(YYYY-MM-DD，按天气选日尚未确认时省略),weatherRequest(天气选日原话),
           details对象字段：restDays(只休息不游览的第几天整数数组),onlyMustVisit(明确只保留必去点时true),localTransportPreference(市内打车为TAXI，与跨城高铁分开),origin,originCity,arrivalCity,hotel(仅具体酒店名或地址，特色住宿不填这里),
-          lodgingPreference,budgetScope,transportPreference(跨城交通原话，如往返高铁；不得被市内公交地铁覆盖),maxAttractionsPerDay(每天最多景点数，正整数),transportMode(明确自驾DRIVING/公交TRANSIT/步行WALKING/骑行CYCLING，委托你选择舒适交通可取TRANSIT),
+          lodgingPreference,budgetScope,transportPreference(跨城交通原话，如往返高铁；不得被市内公交地铁覆盖),maxAttractionsPerDay(每天最多景点数，正整数),transportMode(明确自驾DRIVING/公交TRANSIT/步行WALKING/骑行CYCLING),
           seniors不得仅凭爸妈、父母等亲属称谓推断年龄或人数；年龄和老人人数未明确时省略。
           seniors,children(非负整数人数；明确没有=0；只说有但没说数量则省略),mobility,dietaryRestrictions(无忌口为空数组),mustVisit(明确必去的名称数组),
           visitDays(仅用户明确指定的景点名到第几天的对象，如故宫放第二天为{"故宫":2}),excludedAttractionIds(取消/不去的景点名称数组，不编造ID),includeWeather(问天气或按天气选日为true)。
@@ -39,13 +51,14 @@ final class TripRequirements {
           start仅用于发起新旅行；补充日期人数偏好用update；明确开始规划用confirm；先出初稿用preview。
           问天气用weather；一般问答、读图、否定规划用question。数组仅输出本轮涉及内容。
           """, "今天=" + LocalDate.now(ZoneId.of("Asia/Shanghai")) + "\n已有需求="
-          + mapper.writeValueAsString(extractionState(old)) + "\n用户=" + text);
-      if (raw == null) return old;
+          + mapper.writeValueAsString(extractionState(old)) + "\n上轮补问="+old.planning().getOrDefault("_lastQuestion","")
+          + "\n最近对话="+mapper.writeValueAsString(history==null?List.of():history.subList(Math.max(0,history.size()-6),history.size()))+"\n用户=" + text);
+      if (raw == null) throw new IllegalArgumentException("empty extraction");
       int begin=raw.indexOf('{'), end=raw.lastIndexOf('}');
-      if (begin < 0 || end < begin) return old;
+      if (begin < 0 || end < begin) throw new IllegalArgumentException("invalid extraction");
       JsonNode patch=mapper.readTree(raw.substring(begin,end+1));
       String intent=patch.path("intent").asText("question");
-      if (!Set.of("start","update","confirm","preview","weather","question").contains(intent)) return old;
+      if (!Set.of("start","update","confirm","preview","weather","question").contains(intent)) throw new IllegalArgumentException("invalid intent");
       if (!intent.equals("start")) {
         Map<String,Integer> datedVisits=explicitVisitDates(old,text);
         if(!datedVisits.isEmpty() && patch instanceof com.fasterxml.jackson.databind.node.ObjectNode mutable) {
@@ -59,15 +72,19 @@ final class TripRequirements {
           assignments.putAll(datedVisits); detail.set("visitDays",mapper.valueToTree(assignments));
         }
       }
+      if(text.strip().matches("(?:出方案|生成方案|开始规划|确认开始规划|就这样安排吧)[。！!]?"))intent="confirm";
       Map<String,Object> planning=new LinkedHashMap<>(old.planning());
+      planning.remove("_understandingError");planning.remove("_uiAction");
+      if(patch.path("uiAction").isObject())planning.put("_uiAction",mapper.convertValue(patch.get("uiAction"),Map.class));
       if (intent.equals("start")) planning.clear();
       if (!intent.equals("question")) planning.remove("_budgetSummary");
       if (intent.equals("update") && planning.containsKey("_planContext")) planning.put("_phase","revision_pending");
       planning.put("_structured",true); planning.put("_intent",intent);
-      if (intent.equals("start")) planning.put("_phase","collecting");
+      if (intent.equals("start") || !planning.containsKey("_phase") && !intent.equals("question")) planning.put("_phase","collecting");
       for (String field:List.of("departDate","returnDate")) if(patch.hasNonNull(field)) {
         String value=patch.get(field).asText(); LocalDate.parse(value); planning.put(field,value);
       }
+      if(patch.has("evidence"))planning.put("_requirementEvidence",mapper.convertValue(patch.get("evidence"),Map.class));
       if(patch.hasNonNull("weatherRequest")) planning.put("weatherRequest",patch.get("weatherRequest").asText());
       Map<String,Object> details=new LinkedHashMap<>();
       if(planning.get("details") instanceof Map<?,?> prior) prior.forEach((k,v)->details.put(k.toString(),v));
@@ -118,6 +135,7 @@ final class TripRequirements {
       }
       if(text.contains("只保留") || text.contains("仅保留")) details.put("onlyMustVisit",true);
       if(text.contains("打车") || text.contains("出租车") || "TAXI".equals(details.get("transportMode"))) details.put("localTransportPreference","TAXI");
+      if(String.valueOf(old.planning().getOrDefault("_lastQuestion","")).contains("老人和儿童人数") && text.strip().matches("(?:总额[，,、\\s]*)?0")) {details.put("seniors",0);details.put("children",0);}
       planning.put("details",details);
       boolean fresh=intent.equals("start");
       String city=patch.hasNonNull("city")?patch.get("city").asText():fresh?null:old.city();
@@ -125,9 +143,17 @@ final class TripRequirements {
       Integer people=positive(patch,"travelers",fresh?null:old.travelers());
       var budget=patch.path("budget").isNumber()&&patch.get("budget").decimalValue().signum()>0?patch.get("budget").decimalValue():fresh?null:old.budget();
       List<String> prefs=new ArrayList<>(fresh?List.of():old.preferences());
-      if(patch.path("preferences").isArray()) patch.get("preferences").forEach(v->{if(!prefs.contains(v.asText()))prefs.add(v.asText());});
+      prefs.removeIf(v -> v.matches(".*(年轻人|老年人|成年人|[0-9]+岁).*"));
+      if(patch.path("preferences").isArray())patch.get("preferences").forEach(v->{if(!v.asText().matches(".*(年轻人|老年人|成年人|[0-9]+岁).*")&&!prefs.contains(v.asText()))prefs.add(v.asText());});
+      if(people!=null && people==1 && !details.containsKey("budgetScope"))details.put("budgetScope","group_total");
+      if(people!=null && people==1 && text.matches("(?s).*(年轻人|年轻成人|我自己.{0,4}年轻).*")) {details.put("seniors",0);details.put("children",0);}
+      if(text.matches("(?s).*(交通|怎么去).*(你.{0,3}安排|由你安排|你决定).*")) {details.put("transportPreference","由助手安排");if(!text.matches("(?s).*(公交|地铁|公共交通|自驾|打车).*"))details.remove("transportMode");}
+      if(text.contains("总额"))details.put("budgetScope","group_total");
       return new ConversationState(city,days,people,budget,prefs,planning);
-    } catch (RuntimeException | java.io.IOException ignored) { return old; }
+    } catch (RuntimeException | java.io.IOException ignored) {
+      Map<String,Object> failed=new LinkedHashMap<>(old.planning());failed.put("_understandingError",true);
+      return new ConversationState(old.city(),old.days(),old.travelers(),old.budget(),old.preferences(),failed);
+    }
   }
 
   private static Map<String,Integer> explicitVisitDates(ConversationState state,String text) {
@@ -183,7 +209,7 @@ final class TripRequirements {
     if(s.travelers()!=null) known.add(s.travelers()+"人"); else missing.add("同行人数");
     if(s.budget()!=null) {
       String scope = budgetScopeKey(d.get("budgetScope"));
-      if ("group_total".equals(scope)) known.add("全团预算"+amount(s.budget())+"元");
+      if ("group_total".equals(scope) || Integer.valueOf(1).equals(s.travelers())) known.add("全团预算"+amount(s.budget())+"元");
       else if ("per_person".equals(scope)) {
         String total = s.travelers() == null ? "" : "（"+s.travelers()+"人折合全团"+amount(s.budget().multiply(java.math.BigDecimal.valueOf(s.travelers())))+"元）";
         known.add("人均预算"+amount(s.budget())+"元"+total);
@@ -241,7 +267,7 @@ final class TripRequirements {
   static boolean budgetScopeConfirmed(ConversationState state) {
     if (state == null || state.budget() == null) return true;
     Map<?, ?> details = state.planning().get("details") instanceof Map<?, ?> map ? map : Map.of();
-    return budgetScopeKey(details.get("budgetScope")) != null;
+    return Integer.valueOf(1).equals(state.travelers()) || budgetScopeKey(details.get("budgetScope")) != null;
   }
 
   private static String amount(java.math.BigDecimal value) {

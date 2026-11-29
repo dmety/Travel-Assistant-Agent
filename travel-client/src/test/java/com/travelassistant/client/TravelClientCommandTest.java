@@ -26,6 +26,26 @@ import org.junit.jupiter.api.parallel.Resources;
 
 @ResourceLock(Resources.SYSTEM_OUT)
 class TravelClientCommandTest {
+  @Test void copiesFullRepliesAndGuideWithoutOldSessionsOrSummaryTruncation() throws Exception {
+    java.nio.file.Files.writeString(historyDir.resolve("history.json"),"[{\"role\":\"assistant\",\"text\":\"旧会话不能混入\"}]");
+    var client=new TravelClient("http://127.0.0.1:1",ConsoleUI.plain());
+    var remember=TravelClient.class.getDeclaredMethod("rememberChat",String.class,String.class);remember.setAccessible(true);
+    String longReply="完整回答".repeat(100);
+    remember.invoke(client,"user","新的旅行问题");remember.invoke(client,"assistant",longReply);
+    assertEquals(longReply,client.copyContent("last"));
+    assertTrue(client.copyContent("conversation").contains(longReply));
+    assertFalse(client.copyContent("conversation").contains("旧会话不能混入"));
+    client.rememberResult(JSON.valueToTree(Map.of("cards",List.of(Map.of("intent","PLAN_DRAFT","data",Map.of("result",Map.of("facts",List.of(Map.of("value",Map.of("category","PLAN_DRAFT","guideText",longReply))))))))));
+    assertEquals(longReply,client.copyContent("plan"));
+    assertEquals(longReply,client.copyContent("message 3"));
+  }
+  @Test void naturalMapCommandsSelectDayAndTravelModeWithoutAi() {
+    org.junit.jupiter.api.Assertions.assertArrayEquals(new String[]{"map","2","WALKING"},TravelClient.parseMapCommand("查看第二天步行地图"));
+    org.junit.jupiter.api.Assertions.assertArrayEquals(new String[]{"map","12","DRIVING"},TravelClient.parseMapCommand("打开第十二天打车路线图"));
+    org.junit.jupiter.api.Assertions.assertArrayEquals(new String[]{"map","3","OVERVIEW"},TravelClient.parseMapCommand("查看第3天地图"));
+    org.junit.jupiter.api.Assertions.assertNull(TravelClient.parseMapCommand("我想了解第二天步行是否合适"));
+  }
+
   private static final ObjectMapper JSON = new ObjectMapper();
 
   @org.junit.jupiter.api.io.TempDir java.nio.file.Path historyDir;
