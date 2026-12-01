@@ -77,6 +77,8 @@ Windows 下重新构建前，先停止正在从 `travel-server/target/` 运行�
 1. 准备 MySQL 8.0+，创建独立数据库 `travel_assistant`（`utf8mb4`），为应用配置该库的连接及建表、查询、写入权限。公共连接及连接池配置在 `travel-server/src/main/resources/application.yml`，默认连接本机 `3306/travel_assistant`，连接池最大 5。
 2. 直接在 `travel-server/src/main/resources/application.yml` 的 `spring.datasource.username`、`spring.datasource.password` 填写本机数据库账号和密码；地址有差异时修改同一位置的 `url`。随后使用原有启动脚本、IDE 或 `java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar`，无需额外配置文件、profile 或路径参数。修改 classpath 配置后需重新构建 JAR。提交代码前不要纳入真实凭据。
 
+手动初始化可使用 [建库建表 SQL](sql/travel_assistant.sql)。从项目根目录进入 MySQL 客户端后执行 `SOURCE sql/travel_assistant.sql;`，创建 `travel_assistant` 库和 9 张表。脚本可重复执行，不删除已有数据、不修改已有表结构，也不包含业务数据或账号凭据；自定义库名时需同步调整脚本中的建库与 `USE` 语句。
+
 3. 首次启动自动创建 `travel_` 前缀业务表。连接或建表失败会阻止启动，不会静默回退 JSON。
 4. 要迁移已有数据，先停旧服务并备份，在**空业务表**上，在 `application.yml` 中设置 `travel.mysql.import-json=true`，确认 `travel.data-directory` 指向旧数据目录后启动。全部导入与完成标记在同一事务提交；失败回滚，非空目标拒绝覆盖。已完成的导入不会在重启后重复执行。完成后将 `travel.mysql.import-json` 改回 `false`。源文件不会被修改或删除。
 
