@@ -1136,6 +1136,7 @@ public class TravelClient {
               rows.add(List.of("第 "+day.path("dayIndex").asInt()+" 天",day.path("date").asText("日期待定"),String.join("、",names)));
             }
           }
+          printSelectionBasis(days);
           ui.note("旅行攻略草案 · 逐日摘要");
           for (var row : rows) ui.note(row.get(0) + " · " + row.get(1) + "：" + row.get(2));
           JsonNode guide = draft.path("guide");
@@ -2364,5 +2365,39 @@ public class TravelClient {
 
   private static String encode(String value) {
     return URLEncoder.encode(value, StandardCharsets.UTF_8);
+  }
+  static String stripSourceDisclosure(String reason) {
+    if (reason == null) return "";
+    return reason
+        // 来源「百度 …」/ 字段来源：「…」
+        .replaceAll("(?:字段)?来源\\s*[=＝:：]?\\s*「[^」]*」", "")
+        // 来源=百度 [值=…; 信息日期=…] 或 来源：高德
+        .replaceAll("(?:字段)?来源\\s*[=＝:：]\\s*[^\\s，,；;、「」]+(?:\\s*\\[[^\\]]*\\])?", "")
+        .replaceAll("信息日期\\s*[=＝:：]\\s*[^\\s，,；;、\\[\\]]*\\]?", "")
+        .replaceAll("[，,]{2,}", "，")
+        .replaceAll("[；;]{2,}", "；")
+        .replaceAll("[，,]\\s*[；;]", "；")
+        .replaceAll("[，,；;、]+\\s*$", "")
+        .replaceAll("^[，,；;、]+\\s*", "")
+        .strip();
+  }
+  private void printSelectionBasis(JsonNode days) {
+    if (!days.isArray()) return;
+    int shown = 0;
+    boolean headered = false;
+    for (JsonNode day : days) {
+      JsonNode items = day.path("items");
+      if (!items.isArray()) continue;
+      for (JsonNode item : items) {
+        String reason = cardText(item, "selectionBasis", "");
+        if (reason.isBlank()) continue;
+        String shownReason = shortCell(stripSourceDisclosure(reason), 80);
+        if (shownReason.isBlank()) continue;
+        if (shown >= 8) { ui.note("  其余景点的排序依据详见 /details。"); return; }
+        if (!headered) { ui.subheading("筛选依据 · 排序与匹配"); headered = true; }
+        ui.note("  " + cardText(item, "name", "景点") + "：" + shownReason);
+        shown++;
+      }
+    }
   }
 }

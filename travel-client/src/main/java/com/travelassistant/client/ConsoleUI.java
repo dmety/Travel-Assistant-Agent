@@ -503,6 +503,7 @@ public final class ConsoleUI implements AutoCloseable {
 
   private String styleTranscriptLine(String line) {
     if (!color || line.isEmpty()) return line;
+    if (line.strip().startsWith("▸")) return paint(line, AttributedStyle.YELLOW, true);
     if(line.strip().equals("旅行助手") || line.startsWith("第") || line.startsWith("  第") || line.contains("逐日摘要")) return paint(line,AttributedStyle.CYAN,true);
     if(line.contains("未核验") || line.contains("待确认") || line.contains("未知")) return paint(line,AttributedStyle.YELLOW,false);
     if(line.contains("失败") || line.contains("冲突")) return paint(line,AttributedStyle.RED,true);
@@ -1203,5 +1204,18 @@ public final class ConsoleUI implements AutoCloseable {
         // 关闭终端失败不影响已经完成的输出。
       }
     }
+  }
+  public void subheading(String text) {
+    println();
+    printlnStyled(paint("  ▸ " + sanitize(text), AttributedStyle.YELLOW, true));
+  }
+
+  public void paragraph(String text) {
+    for (String line : sanitize(text).split("\n", -1)) println(line.isEmpty() ? "" : "  " + line);
+  }
+
+  static String styleLine(String plainBody, String sgr, boolean color) {
+    if (!color || sgr == null || sgr.isEmpty()) return plainBody;
+    return sgr + plainBody + "\u001b[0m";
   }
 }

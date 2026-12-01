@@ -43,4 +43,38 @@ class CliMapControllerTest {
     assertThatThrownBy(()->controller.render(new CliMapController.Request("北京",java.util.Collections.nCopies(11,"故宫"),"OVERVIEW",null,null,null))).hasMessageContaining("1至10");
     verifyNoInteractions(amap);
   }
+  @Test void invalidViewportNeverCallsProvider() {
+    for (var request : List.of(
+        new CliMapController.Request("北京",overview.names(),"OVERVIEW",2,null,null),
+        new CliMapController.Request("北京",overview.names(),"OVERVIEW",18,null,null),
+        new CliMapController.Request("北京",overview.names(),"OVERVIEW",null,116.0,null),
+        new CliMapController.Request("北京",overview.names(),"OVERVIEW",null,null,39.0),
+        new CliMapController.Request("北京",overview.names(),"OVERVIEW",null,Double.NaN,39.0),
+        new CliMapController.Request("北京",overview.names(),"OVERVIEW",null,116.0,Double.NaN),
+        new CliMapController.Request("北京",overview.names(),"OVERVIEW",null,181.0,39.0),
+        new CliMapController.Request("北京",overview.names(),"OVERVIEW",null,116.0,86.0))) {
+      assertThatThrownBy(() -> controller.render(request)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+    verifyNoInteractions(amap); server.verify();
+  }
+
+  @Test void onePointSupportsDefaultModeAndExplicitViewport() throws Exception {
+    when(amap.geocode("故宫","北京")).thenReturn("116.397000,39.918000");
+    server.expect(requestTo(containsString("zoom=12&location=116.397000,39.918000")))
+        .andRespond(withSuccess(png(),MediaType.IMAGE_PNG));
+    var result=controller.render(new CliMapController.Request("北京",List.of("故宫"),null,12,116.397,39.918,800,600));
+    assertThat(result.get("points")).asList().hasSize(1);
+    assertThat(result.get("notice").toString()).contains("不代表沿道路导航");
+    assertThat(result.toString()).doesNotContain("test-map-key"); server.verify();
+  }
+
+  @Test void walkingMapUsesRoadGeometry() throws Exception {
+    geocodes();
+    server.expect(requestTo(containsString("/direction/walking"))).andRespond(withSuccess(
+        "{\"status\":\"1\",\"route\":{\"paths\":[{\"steps\":[{\"polyline\":\"116.397,39.918;116.410,39.880\"}]}]}}",MediaType.APPLICATION_JSON));
+    server.expect(requestTo(containsString("/staticmap?"))).andRespond(withSuccess(png(),MediaType.IMAGE_PNG));
+    var result=controller.render(new CliMapController.Request("北京",overview.names(),"WALKING",null,null,null));
+    assertThat(result.get("notice").toString()).contains("道路规划路径");
+    server.verify();
+  }
 }

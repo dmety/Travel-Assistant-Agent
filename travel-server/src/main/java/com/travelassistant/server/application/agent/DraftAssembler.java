@@ -141,7 +141,7 @@ public final class DraftAssembler {
       return List.of();
     }
     // 展示与确认保存都走这里，重排一次即可保证「看到什么就存什么」。
-    List<Attraction> ordered = DraftRouteOptimizer.optimize(safe);
+    List<Attraction> ordered = DraftRouteOptimizer.optimize(safe, DraftRouteOptimizer.cityAnchor(safe));
     // Keep mandatory candidates ahead of optional ones after route optimization.
     if (request.details() != null) {
       ordered = new ArrayList<>(ordered);
@@ -372,7 +372,8 @@ public final class DraftAssembler {
     if (allowedDays <= 0 || selected.isEmpty()) {
       return false;
     }
-    List<Attraction> ordered = DraftRouteOptimizer.optimize(selected);
+    List<Attraction> ordered =
+        DraftRouteOptimizer.optimize(selected, DraftRouteOptimizer.cityAnchor(selected));
     return groupByDay(ordered).size() > allowedDays
         && ordered.size() >= allowedDays * MAX_PER_DAY;
   }
