@@ -23,6 +23,78 @@ import org.junit.jupiter.api.Test;
  */
 class ConsoleUITest {
 
+  @Test void copiedNoticeExpiresWithoutAnotherKeystroke() throws Exception {
+    try(var ui=ConsoleUI.plain()) {
+      var writer=ConsoleUI.class.getDeclaredField("clipboardWriter");writer.setAccessible(true);writer.set(ui,(java.util.function.Consumer<String>)value -> {});
+      var notice=ConsoleUI.class.getDeclaredField("clipboardNotice");notice.setAccessible(true);
+      ui.copyText("测试");assertTrue(notice.get(ui).toString().contains("已复制"));
+      long deadline=System.nanoTime()+4_000_000_000L;
+      while(System.nanoTime()<deadline && !notice.get(ui).toString().isEmpty())Thread.sleep(20);
+      assertEquals("",notice.get(ui));
+    }
+  }
+
+  @Test void mouseSelectionDuringStreamingDoesNotLoseTypedAheadInput() throws Exception {
+    var copied=new java.util.concurrent.atomic.AtomicReference<String>();
+    String events="\u001b[<0;1;2M\u001b[<32;5;2M\u001b[<0;5;2m保留输入";
+    var output=new ByteArrayOutputStream();
+    try(var terminal=new org.jline.terminal.impl.DumbTerminal("stream-select","xterm",new ByteArrayInputStream(events.getBytes(StandardCharsets.UTF_8)),output,StandardCharsets.UTF_8);var ui=ConsoleUI.plain()) {
+      terminal.setSize(new org.jline.terminal.Size(80,24));
+      for(var pair:java.util.Map.of("terminal",(Object)terminal,"fullscreen",true,"clipboardWriter",(java.util.function.Consumer<String>)copied::set).entrySet()) {
+        var field=ConsoleUI.class.getDeclaredField(pair.getKey());field.setAccessible(true);field.set(ui,pair.getValue());
+      }
+      ui.println("甲乙丙丁戊己");ui.beginResponseInput();
+      var field=ConsoleUI.class.getDeclaredField("queuedInput");field.setAccessible(true);var queued=(StringBuilder)field.get(ui);
+      long deadline=System.nanoTime()+2_000_000_000L;
+      while(System.nanoTime()<deadline) {synchronized(queued){if(queued.toString().contains("保留输入"))break;}Thread.sleep(5);}
+      ui.endResponseInput();
+      assertEquals("甲乙",copied.get());assertEquals("保留输入",queued.toString());
+    }
+  }
+
+  @Test void selectionCopiesChineseAcrossSoftWrapWithoutDecorationOrExtraNewline() throws Exception {
+    var copied=new java.util.concurrent.atomic.AtomicReference<String>();
+    var output=new ByteArrayOutputStream();
+    try(var terminal=new org.jline.terminal.impl.DumbTerminal("select","xterm",new ByteArrayInputStream(new byte[0]),output,StandardCharsets.UTF_8);var ui=ConsoleUI.plain()) {
+      terminal.setSize(new org.jline.terminal.Size(20,24));
+      for(var pair:java.util.Map.of("terminal",(Object)terminal,"fullscreen",true,"clipboardWriter",(java.util.function.Consumer<String>)copied::set).entrySet()) {
+        var field=ConsoleUI.class.getDeclaredField(pair.getKey());field.setAccessible(true);field.set(ui,pair.getValue());
+      }
+      String message="甲乙丙丁戊己庚辛壬癸子丑寅卯";ui.println(message);
+      var select=ConsoleUI.class.getDeclaredMethod("selectConversation",org.jline.terminal.MouseEvent.class);select.setAccessible(true);
+      select.invoke(ui,new org.jline.terminal.MouseEvent(org.jline.terminal.MouseEvent.Type.Pressed,org.jline.terminal.MouseEvent.Button.Button1,java.util.EnumSet.noneOf(org.jline.terminal.MouseEvent.Modifier.class),0,1));
+      select.invoke(ui,new org.jline.terminal.MouseEvent(org.jline.terminal.MouseEvent.Type.Released,org.jline.terminal.MouseEvent.Button.Button1,java.util.EnumSet.noneOf(org.jline.terminal.MouseEvent.Modifier.class),4,2));
+      assertEquals(message.substring(0,11),copied.get());
+    }
+  }
+
+  @Test void mouseWheelAfterPreviousCommandNeverRecallsInputHistory() throws Exception {
+    var output=new ByteArrayOutputStream();
+    var input=new ByteArrayInputStream("help\r未发送内容\u001b[<64;30;8M\r".getBytes(StandardCharsets.UTF_8));
+    var tracking=new java.util.ArrayList<org.jline.terminal.Terminal.MouseTracking>();
+    try(var terminal=new org.jline.terminal.impl.DumbTerminal("mouse-test","xterm",input,output,StandardCharsets.UTF_8) {
+      @Override public boolean trackMouse(org.jline.terminal.Terminal.MouseTracking mode) { tracking.add(mode);return true; }
+    }) {
+      terminal.setSize(new org.jline.terminal.Size(80,24));
+      var editor=org.jline.reader.LineReaderBuilder.builder().terminal(terminal).build();
+      var scroll=new java.util.concurrent.atomic.AtomicInteger();
+      ConsoleUI.configureConversationMouse(editor,scroll::addAndGet);
+      assertEquals("help",editor.readLine("> "));
+      assertEquals("未发送内容",editor.readLine("> "));
+      assertEquals(3,scroll.get());
+      assertEquals(2,tracking.stream().filter(t -> t==org.jline.terminal.Terminal.MouseTracking.Normal).count());
+    }
+  }
+
+  @Test void wrapKeepsDatesTimesAndAmountsWholeWhenTheyFit() {
+    for(String token:List.of("2026-12-12","08:30","171.0")) {
+      var lines=ConsoleUI.wrap("较长前缀文字"+token,12);
+      assertTrue(lines.stream().anyMatch(line -> line.contains(token)));
+      assertTrue(lines.stream().allMatch(line -> ConsoleUI.displayWidth(line)<=12));
+    }
+    assertEquals("123456789012345",String.join("",ConsoleUI.wrap("123456789012345",4)));
+  }
+
   @Test
   void maskedInputDoesNotLeakOrKeepItsPromptForTheNextCommand() throws Exception {
     String secret = "probe-only-123";
@@ -181,6 +253,8 @@ class ConsoleUITest {
         ui.println("■ 已接受邀请");
         ui.println("  · 这是一条提示");
         ui.title("服务状态");
+        ui.subheading("旅行攻略草案 · 逐日摘要");
+        ui.paragraph("天气先说\n第二行");
         ui.kv("城市", "杭州");
         ui.table(List.of("名称"), List.of(List.of("西湖")));
       }
@@ -191,8 +265,20 @@ class ConsoleUITest {
     assertFalse(output.contains("\u001b"));
     assertTrue(output.contains("== 景点详情 =="));
     assertTrue(output.contains("■ 已接受邀请"));
+    assertTrue(output.contains("▸ 旅行攻略草案"));
+    assertTrue(output.contains("天气先说"));
+    assertTrue(output.contains("  第二行"));
     assertTrue(output.contains("城市"));
     assertTrue(output.contains("杭州"));
+  }
+
+  @Test
+  void styleLineOnlyWrapsSgrWhenColorEnabled() {
+    assertEquals("\u001b[1;33m标题\u001b[0m", ConsoleUI.styleLine("标题", "\u001b[1;33m", true));
+    assertEquals("标题", ConsoleUI.styleLine("标题", "\u001b[1;33m", false));
+    assertEquals("标题", ConsoleUI.styleLine("标题", "", true));
+    // ANSI 只在拼接后出现，宽度仍按纯文本计算，不会撑歪表格列。
+    assertEquals(4, ConsoleUI.displayWidth(ConsoleUI.styleLine("标题", "\u001b[1;33m", true)));
   }
 
   @Test

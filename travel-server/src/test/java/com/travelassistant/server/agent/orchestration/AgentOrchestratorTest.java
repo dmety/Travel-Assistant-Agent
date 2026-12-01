@@ -87,6 +87,13 @@ class AgentOrchestratorTest {
     return new AgentResult("OK", List.of(), advice, List.of(), List.of(), new Usage(0L, 0));
   }
 
+  @Test void refusedProviderPreservesSafeReasonAndDoesNotAssertDataOutage() {
+    when(registry.find(PRIMARY)).thenReturn(Optional.of(provider(PRIMARY, context -> AgentResult.refused(List.of(),List.of(),"调用失败 [BUILTIN_INPUT_MAPPING:visitDays.PlanningService.plan.L59]"))));
+    when(registry.find(SECONDARY)).thenReturn(Optional.empty());
+    var outcome=orchestrator.dispatch(request());
+    assertThat(outcome.attempts().getFirst().codes()).contains("BUILTIN_INPUT_MAPPING:visitDays.PlanningService.plan.L59");
+    assertThat(outcome.result().notices().toString()).contains("不代表外部数据源不可用");
+  }
   @Test
   @DisplayName("primary 合规响应直接生效，响应过同一套契约校验")
   void primaryCompliantResultWins() {
@@ -98,6 +105,18 @@ class AgentOrchestratorTest {
     assertThat(outcome.attempts()).hasSize(1);
     assertThat(outcome.attempts().get(0).reason()).isEqualTo("OK");
     assertThat(validator.validateResult(orchestrator.contractBody(outcome))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("Provider 上报的核验声明经编排层逐层透传到 result")
+  void providerDisclaimersSurviveOrchestration() {
+    when(registry.find(PRIMARY)).thenReturn(Optional.of(provider(PRIMARY, context ->
+        new AgentResult("OK", List.of(), "已按已核实事实整理建议", List.of(), List.of(),
+            List.of("GENERAL_DISH_LIST"), new Usage(0L, 0)))));
+    DispatchOutcome outcome = orchestrator.dispatch(request());
+    assertThat(outcome.result().disclaimers()).containsExactly("GENERAL_DISH_LIST");
+    assertThat(orchestrator.contractBody(outcome).get("verification"))
+        .isEqualTo(Map.of("disclaimers", List.of("GENERAL_DISH_LIST")));
   }
 
   @Test

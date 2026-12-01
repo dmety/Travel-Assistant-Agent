@@ -3,7 +3,9 @@
 
 param(
     [Parameter(Position = 0)]
-    [string]$BaseUrl = 'http://localhost:8080'
+    [string]$BaseUrl = 'http://localhost:8080',
+    [ValidateSet('always','auto','never')]
+    [string]$Color = 'always'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,7 +35,7 @@ $javaArgs = @(
     '-Dstdout.encoding=UTF-8',
     '-Dstderr.encoding=UTF-8',
     '-Dtravel.cli.forceInteractive=true',
-    '-Dtravel.cli.noColor=true',
+    ('-Dtravel.cli.color=' + $Color),
     '-jar', $jar, $BaseUrl
 )
 & java @javaArgs

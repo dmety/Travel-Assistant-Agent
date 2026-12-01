@@ -3,8 +3,10 @@ package com.travelassistant.server.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -71,6 +73,13 @@ class ChatToolsTest {
         "KB", List.of("KB"), "KNOWN", "KNOWN", lat == null ? null : "GCJ-02");
   }
 
+  @Test void namedPalaceSearchSelectsScenicEntityInsteadOfMerchant() {
+    when(store.available()).thenReturn(true);
+    when(store.findByNameInCity("故宫","北京")).thenReturn(List.of(kbAttraction("故宫商店","4.9",null,"unverified"),kbAttraction("故宫博物院","4.9",null,"unverified")));
+    var result=tools.execute("search_attractions","{\"city\":\"北京\",\"keywords\":[\"故宫\"]}");
+    assertThat(result.ok()).isTrue();
+    assertThat(result.summary()).contains("故宫博物院").doesNotContain("故宫商店");
+  }
   @Test
   @DisplayName("核实地名：命中时给出城市，未命中时如实说没查到")
   void resolvePlace() {
@@ -125,8 +134,10 @@ class ChatToolsTest {
     ChatTools.Outcome outcome = tools.execute("list_attractions", "{\"city\":\"华山\"}");
 
     assertThat(outcome.ok()).isTrue();
-    assertThat(outcome.summary()).contains("华山风景名胜区").contains("未经核验")
+    assertThat(outcome.summary()).contains("华山风景名胜区")
         .contains("评分 4.7").contains("门票未核验");
+    // 实时检索没有票价字段：由工具上报 code，摘要只留「门票未核验」这一处数据标记。
+    assertThat(outcome.disclaimers()).contains("UNVERIFIED_TICKET", "OFFICIAL_NOTICE");
     assertThat(outcome.card().type()).isEqualTo("places");
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> rows = (List<Map<String, Object>>) outcome.card().data();
@@ -252,10 +263,49 @@ class ChatToolsTest {
     assertThat(outcome.ok()).isTrue();
     assertThat(outcome.summary())
         .contains("https://www.badaling.cn/website/pc/index.html")
-        .contains("不代下单").contains("余票未核验");
+        .doesNotContain("余票未核验，本系统不代下单");
+    // 核验声明只以结构化 code 上报，界面统一渲染一次，工具摘要不再复述。
+    assertThat(outcome.disclaimers()).contains("NO_REALTIME_STOCK", "OFFICIAL_NOTICE");
     @SuppressWarnings("unchecked")
     Map<String, Object> card = (Map<String, Object>) outcome.card().data();
     assertThat(card).containsKey("ticketGuidance");
+  }
+
+  @Test
+  @DisplayName("Provider 上报的核验声明逐层透传，工具只按字段补差异且按首次出现顺序去重")
+  void providerDisclaimersPassThrough() {
+    Map<String, Object> value = new LinkedHashMap<>();
+    value.put("category", "TICKET_GUIDANCE");
+    value.put("method", "打开官方入口自行预约或购票。");
+    value.put("stockVerified", true);
+    Fact guidance = new Fact("f4g", "CONTENT", value,
+        new Evidence("TICKET_RULE", "builtin.ticket", Evidence.UNVERIFIED,
+            Instant.now(), "官方入口快照"));
+    when(orchestrator.dispatch(any(DispatchRequest.class))).thenReturn(
+        okWithDisclaimers("TICKET_ADVICE", "builtin.ticket",
+            List.of(ticketFact(), guidance), List.of("OFFICIAL_NOTICE", "HOT_UNRANKED")));
+
+    ChatTools.Outcome outcome = tools.execute("book_ticket",
+        "{\"message\":\"八达岭长城怎么买票\"}");
+
+    assertThat(outcome.ok()).isTrue();
+    // ticketFact 的 stockVerified=false 由工具补 NO_REALTIME_STOCK；其余两个 code 只能来自 Provider。
+    assertThat(outcome.disclaimers()).containsExactly(
+        "OFFICIAL_NOTICE", "HOT_UNRANKED", "NO_REALTIME_STOCK");
+    assertThat(outcome.summary()).doesNotContain("余票未核验，本系统不代下单");
+  }
+
+  @Test
+  @DisplayName("景点票价字段缺失才上报 UNVERIFIED_TICKET，工具摘要不再复述免责")
+  void ticketCodesFollowFields() {
+    when(orchestrator.dispatch(any(DispatchRequest.class))).thenReturn(
+        ok("CONTENT_INSPIRATION", "builtin.inspiration", inspirationFactWithoutTicket()));
+
+    ChatTools.Outcome outcome = tools.execute("get_inspiration", "{\"city\":\"杭州\"}");
+
+    assertThat(outcome.ok()).isTrue();
+    assertThat(outcome.disclaimers()).containsExactly("UNVERIFIED_TICKET");
+    assertThat(outcome.summary()).doesNotContain("以景区公告为准");
   }
 
   @Test
@@ -299,8 +349,11 @@ class ChatToolsTest {
     ChatTools.Outcome outcome = tools.execute("get_inspiration", "{\"city\":\"杭州\"}");
 
     assertThat(outcome.ok()).isTrue();
-    assertThat(outcome.summary()).contains("西湖").contains("以景区公告为准")
+    assertThat(outcome.summary()).contains("西湖").doesNotContain("以景区公告为准")
         .contains("评分 4.9").contains("门票 免费");
+    // 票价值存在 → 只上报 OFFICIAL_NOTICE，不凭工具名固定挂一串声明。
+    assertThat(outcome.disclaimers()).contains("OFFICIAL_NOTICE")
+        .doesNotContain("UNVERIFIED_TICKET");
     assertThat(outcome.card().type()).isEqualTo("places");
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> rows = (List<Map<String, Object>>) outcome.card().data();
@@ -367,6 +420,28 @@ class ChatToolsTest {
   }
 
   @Test
+  @DisplayName("找餐馆：城市键没收录但景点名命中时，用景点坐标和归属城市检索")
+  void foodByAttractionName() {
+    when(store.findByCity("武当山")).thenReturn(List.of());
+    when(store.findByName("武当山")).thenReturn(List.of(
+        new Attraction("wds", "武当山风景区", "十堰", "湖北省", "景点", "5A", "4.8",
+            "08:00-18:00", "免费", "十堰市", null, null, null, "说明", 32.4, 111.0,
+            "KB", List.of("KB"), "KNOWN", "KNOWN", "GCJ-02")));
+    when(orchestrator.dispatch(any(DispatchRequest.class))).thenReturn(ok("FOOD_RECOMMEND",
+        "builtin.food", foodFact()));
+    when(orchestrator.contractBody(any())).thenReturn(Map.of("facts", List.of()));
+
+    ChatTools.Outcome outcome = tools.execute("find_food", "{\"city\":\"武当山\"}");
+
+    assertThat(outcome.ok()).isTrue();
+    ArgumentCaptor<DispatchRequest> captor = ArgumentCaptor.captor();
+    verify(orchestrator).dispatch(captor.capture());
+    assertThat(captor.getValue().context()).containsEntry("city", "十堰");
+    assertThat(captor.getValue().context().get("attractionIds")).isEqualTo(List.of("wds"));
+    verify(maps, never()).geocodeAnchor(anyString(), anyString());
+  }
+
+  @Test
   @DisplayName("找餐馆：有锚点就走 L1 编排，返回契约信封当卡片")
   void foodWithAnchor() {
     when(store.findByCity("武汉")).thenReturn(List.of(attraction("a1", "黄鹤楼", 30.5)));
@@ -386,12 +461,20 @@ class ChatToolsTest {
   }
 
   @Test
-  @DisplayName("排行程：没给天数就不排，先问用户")
+  @DisplayName("排行程：只给地名没给天数也直接排，天数按候选自动收敛并标注待定")
   void planWithoutDays() {
+    when(orchestrator.dispatch(any(DispatchRequest.class))).thenReturn(ok("PLAN_DRAFT",
+        "builtin.planning", planFact()));
+    when(orchestrator.contractBody(any())).thenReturn(Map.of("facts", List.of()));
+
     ChatTools.Outcome outcome = tools.execute("draft_itinerary", "{\"city\":\"武汉\"}");
 
-    assertThat(outcome.ok()).isFalse();
-    assertThat(outcome.summary()).contains("玩几天");
+    assertThat(outcome.ok()).isTrue();
+    assertThat(outcome.summary()).contains("未给天数").contains("待定").doesNotContain("玩几天");
+    ArgumentCaptor<DispatchRequest> captor = ArgumentCaptor.captor();
+    verify(orchestrator).dispatch(captor.capture());
+    // 自动天数上限 5，不是用户确认过的数字
+    assertThat(captor.getValue().context().get("days")).isEqualTo(5);
   }
 
   @Test
@@ -412,6 +495,24 @@ class ChatToolsTest {
         .containsEntry("destination", "武汉")
         .containsEntry("days", 3)
         .containsEntry("travelers", 2);
+  }
+
+  @Test
+  @DisplayName("人均预算按人数折算为全团预算后再进入行程核算")
+  void planConvertsPerPersonBudgetToGroupTotal() {
+    when(orchestrator.dispatch(any(DispatchRequest.class))).thenReturn(ok("PLAN_DRAFT",
+        "builtin.planning", planFact()));
+    when(orchestrator.contractBody(any())).thenReturn(Map.of("facts", List.of()));
+
+    ChatTools.Outcome outcome = tools.execute("draft_itinerary",
+        "{\"city\":\"武汉\",\"days\":3,\"travelers\":2,\"budget\":1000,"
+            + "\"details\":{\"budgetScope\":\"per_person\"}}");
+
+    assertThat(outcome.ok()).isTrue();
+    assertThat(outcome.summary()).contains("人均1000元 × 2人 = 全团2000元");
+    ArgumentCaptor<DispatchRequest> captor = ArgumentCaptor.captor();
+    verify(orchestrator).dispatch(captor.capture());
+    assertThat(captor.getValue().context()).containsEntry("budget", new java.math.BigDecimal("2000"));
   }
 
   @Test
@@ -533,6 +634,15 @@ class ChatToolsTest {
         List.of(new DispatchOutcome.Attempt(provider, "OK", "OK", List.of())), "test");
   }
 
+  /** 模拟外部 Provider 在契约 1.1 上报 verification.disclaimers。 */
+  private static DispatchOutcome okWithDisclaimers(String intent, String provider,
+      List<Fact> facts, List<String> disclaimers) {
+    return new DispatchOutcome(intent, "OK", provider,
+        new AgentResult("OK", facts, "建议", List.of(), List.of(), disclaimers,
+            new Usage(10L, 5)),
+        List.of(new DispatchOutcome.Attempt(provider, "OK", "OK", List.of())), "test");
+  }
+
   private static Fact foodFact() {
     Map<String, Object> value = new LinkedHashMap<>();
     value.put("category", "FOOD");
@@ -615,6 +725,19 @@ class ChatToolsTest {
     value.put("total", 1);
     value.put("items", List.of(item));
     return new Fact("f5", "CONTENT", value,
+        new Evidence("KB", "builtin.inspiration", Evidence.UNVERIFIED, Instant.now(), "候选快照"));
+  }
+
+  private static Fact inspirationFactWithoutTicket() {
+    Map<String, Object> item = new LinkedHashMap<>();
+    item.put("name", "某景点");
+    item.put("rating", "4.5");
+    Map<String, Object> value = new LinkedHashMap<>();
+    value.put("category", "INSPIRATION");
+    value.put("city", "杭州");
+    value.put("total", 1);
+    value.put("items", List.of(item));
+    return new Fact("f5b", "CONTENT", value,
         new Evidence("KB", "builtin.inspiration", Evidence.UNVERIFIED, Instant.now(), "候选快照"));
   }
 }

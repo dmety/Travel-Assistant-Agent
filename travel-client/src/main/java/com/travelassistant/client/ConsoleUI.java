@@ -57,10 +57,37 @@ public final class ConsoleUI implements AutoCloseable {
   private final StringBuilder partialLine = new StringBuilder();
   private final List<String> pendingImages = new ArrayList<>();
   private boolean fullscreen;
+  private boolean expandedInput;
+  private int scrollOffset;
+  private int scrollLineCount;
+  private int frozenEnd = -1;
+  private int inputRows = 1;
+  private volatile boolean responseInputRunning;
+  private Thread responseInputThread;
+  private Attributes responseInputAttributes;
+  private final StringBuilder queuedInput=new StringBuilder();
+  private boolean selecting;
+  private int selectionAnchor=-1,selectionEnd=-1;
+  private String selectionSnapshot;
+  private List<String> visibleText=List.of();
+  private List<Integer> visibleOffsets=List.of();
+  private volatile boolean modalView;
+  private volatile String clipboardNotice="";
+  private volatile long clipboardNoticeVersion;
+  private String clipboardInput="";
+  private final java.util.concurrent.ScheduledExecutorService noticeTimer=java.util.concurrent.Executors.newSingleThreadScheduledExecutor(task -> {Thread thread=new Thread(task,"cli-copy-notice");thread.setDaemon(true);return thread;});
+  private java.util.function.Consumer<String> clipboardWriter=value -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(value),null);
+  private String inputPrompt = "";
   private List<String> commandMenu = List.of();
   private int commandChoice;
   private String commandPrefix = "";
+  private String serviceLabel = "服务连接中";
+  private String userLabel = "未登录";
   private long lastRenderNanos;
+  private volatile String activityLabel;
+  private volatile boolean activityRunning;
+  private volatile int activityFrame;
+  private Thread activityThread;
 
   private ConsoleUI(boolean interactive, Collection<String> initialSuggestions) {
     suggestions.addAll(initialSuggestions);
@@ -76,20 +103,11 @@ public final class ConsoleUI implements AutoCloseable {
               if (!commandMenu.isEmpty() && !getBuffer().toString().equals(commandPrefix)) {
                 commandMenu=List.of(); renderScreen(); display.reset();
               }
-              // The editor owns one bottom row, not the entire transcript screen.
-              // JLine's small-height mode scrolls long input horizontally.
-              int rows = size.getRows();
-              int columns = size.getColumns();
-              try {
-                if (fullscreen) {
-                  size.setRows(1);
-                  size.setColumns(Math.max(10, getTerminal().getWidth() - 1));
-                }
-                super.redisplay(flush);
-              } finally {
-                size.setRows(rows);
-                size.setColumns(columns);
-              }
+              if (fullscreen) {
+                if(!clipboardNotice.isBlank() && !getBuffer().toString().equals(clipboardInput))clearClipboardNotice();
+                if(terminal.getCurrentMouseTracking()!=Terminal.MouseTracking.Button)terminal.trackMouse(Terminal.MouseTracking.Button);
+                renderScreen();
+              } else super.redisplay(flush);
             }
           };
           editor.setParser(new DefaultParser());
@@ -100,6 +118,16 @@ public final class ConsoleUI implements AutoCloseable {
         }
         if (builtReader != null) {
           LineReader configuredReader = builtReader;
+          builtReader.getWidgets().put("travel-copy-selection", () -> {copySelection();return true;});
+          builtReader.getKeyMaps().get(LineReader.MAIN).bind(new Reference("travel-copy-selection"),KeyMap.alt('c'));
+
+          builtReader.getWidgets().put("travel-newline", () -> { configuredReader.getBuffer().write("\n"); return true; });
+          builtReader.getKeyMaps().get(LineReader.MAIN).bind(new Reference("travel-newline"), KeyMap.alt('\r'));
+          builtReader.getWidgets().put("travel-expand", () -> { expandedInput=!expandedInput; return true; });
+          builtReader.getKeyMaps().get(LineReader.MAIN).bind(new Reference("travel-expand"), KeyMap.alt('e'));
+          builtReader.getWidgets().put("travel-latest", () -> { scrollOffset=0; frozenEnd=-1; return true; });
+          builtReader.getKeyMaps().get(LineReader.MAIN).bind(new Reference("travel-latest"), KeyMap.alt('l'));
+          configureConversationMouse(builtReader,this::scrollConversation,this::selectConversation);
           builtReader.getWidgets().put("travel-command-menu", this::commandMenu);
           builtReader.getKeyMaps().get(LineReader.MAIN).bind(new Reference("travel-command-menu"), "\t");
           builtReader.getWidgets().put("travel-accept", () -> {
@@ -108,11 +136,11 @@ public final class ConsoleUI implements AutoCloseable {
               commandMenu = List.of(); renderScreen(); configuredReader.callWidget(LineReader.REDRAW_LINE);
               return true;
             }
-            configuredReader.callWidget(LineReader.ACCEPT_LINE); return true;
+            expandedInput=false; scrollOffset=0; frozenEnd=-1; configuredReader.callWidget(LineReader.ACCEPT_LINE); return true;
           });
           builtReader.getKeyMaps().get(LineReader.MAIN).bind(new Reference("travel-accept"), "\r", "\n");
           builtReader.getWidgets().put("travel-cancel-menu", () -> {
-            commandMenu=List.of(); renderScreen(); configuredReader.callWidget(LineReader.REDRAW_LINE); return true;
+            commandMenu=List.of();clearClipboardNotice();selecting=false;selectionSnapshot=null;selectionAnchor=selectionEnd=-1; renderScreen(); configuredReader.callWidget(LineReader.REDRAW_LINE); return true;
           });
           builtReader.getKeyMaps().get(LineReader.MAIN).bind(new Reference("travel-cancel-menu"), "\u0007");
           builtReader.getKeyMaps().get(LineReader.MAIN).bind(
@@ -135,11 +163,10 @@ public final class ConsoleUI implements AutoCloseable {
     this.output = nativeConsole != null ? nativeConsole.writer() : builtTerminal == null
         ? new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), true)
         : builtTerminal.writer();
-    boolean envDisabled = System.getenv("NO_COLOR") != null
-        || Boolean.getBoolean("travel.cli.noColor");
+    boolean envDisabled = Boolean.getBoolean("travel.cli.noColor") || "never".equals(System.getProperty("travel.cli.color"))
+        || System.getenv("NO_COLOR") != null && !"always".equals(System.getProperty("travel.cli.color"));
     this.color = builtTerminal != null
         && !"dumb".equalsIgnoreCase(builtTerminal.getType())
-        && System.console() != null
         && !envDisabled;
   }
 
@@ -186,8 +213,10 @@ public final class ConsoleUI implements AutoCloseable {
 
   /** 读取一行（支持行编辑、上下键历史、Tab 补全）。无终端时返回 null。 */
   public String readLine(String prompt) {
-    if (fullscreen) renderScreen();
     String safePrompt = sanitize(prompt);
+    inputPrompt=safePrompt;
+    if (fullscreen) renderScreen();
+    if(reader!=null) { synchronized(queuedInput) { if(!queuedInput.isEmpty()) {reader.runMacro(queuedInput.toString());queuedInput.setLength(0);} } }
     return nativeConsole != null ? nativeConsole.readLine("%s", safePrompt)
         : reader == null ? null : reader.readLine(safePrompt);
   }
@@ -198,6 +227,7 @@ public final class ConsoleUI implements AutoCloseable {
     try {
       fullscreen = terminal.puts(org.jline.utils.InfoCmp.Capability.enter_ca_mode);
       if (!fullscreen) return false;
+      terminal.trackMouse(Terminal.MouseTracking.Normal);
       terminal.writer().flush();
       renderScreen();
       return true;
@@ -208,6 +238,52 @@ public final class ConsoleUI implements AutoCloseable {
   }
 
   public boolean isFullscreen() { return fullscreen; }
+
+  public void setServiceLabel(String value) {
+    serviceLabel = sanitize(value);
+    if (fullscreen) renderScreen();
+  }
+
+  public void setUserLabel(String value) {
+    selectionSnapshot=null;selectionAnchor=selectionEnd=-1;selecting=false;
+    userLabel = value == null || value.isBlank() ? "未登录" : sanitize(value);
+    if (fullscreen) renderScreen();
+  }
+
+  /** 将用户刚提交的内容留在对话记录中，避免清屏布局隐藏输入回显。 */
+  public void userMessage(String value) {
+    append("你 > " + sanitize(value), true);
+  }
+
+  /** 在等待远端响应期间显示轻量旋转指示。 */
+  public synchronized void startActivity(String label) {
+    stopActivity();
+    activityLabel = sanitize(label);
+    activityRunning = true;
+    activityThread = new Thread(() -> {
+      while (activityRunning) {
+        activityFrame = (activityFrame + 1) % 4;
+        renderActivityFooter();
+        try {
+          Thread.sleep(140);
+        } catch (InterruptedException ignored) {
+          Thread.currentThread().interrupt();
+          break;
+        }
+      }
+    }, "travel-cli-animation");
+    activityThread.setDaemon(true);
+    activityThread.start();
+    renderActivityFooter();
+  }
+
+  public synchronized void stopActivity() {
+    activityRunning = false;
+    activityLabel = null;
+    if (activityThread != null) activityThread.interrupt();
+    activityThread = null;
+    renderActivityFooter();
+  }
 
   private boolean commandMenu() {
     String prefix = reader.getBuffer().toString();
@@ -234,7 +310,7 @@ public final class ConsoleUI implements AutoCloseable {
     writer.flush(); return true;
   }
 
-  private void append(String text, boolean newline) {
+  private synchronized void append(String text, boolean newline) {
     String value = sanitize(text);
     for (int i = 0; i < value.length(); i++) {
       char ch = value.charAt(i);
@@ -252,44 +328,237 @@ public final class ConsoleUI implements AutoCloseable {
     if (fullscreen) renderScreenThrottled();
   }
 
+  static void configureConversationMouse(LineReader reader,java.util.function.IntConsumer scroll) { configureConversationMouse(reader,scroll,event -> {}); }
+  static void configureConversationMouse(LineReader reader, java.util.function.IntConsumer scroll,java.util.function.Consumer<org.jline.terminal.MouseEvent> select) {
+    // JLine disables tracking in readLine cleanup: its MOUSE option re-enables it for every read.
+    reader.setOpt(LineReader.Option.MOUSE);
+    reader.getWidgets().put(LineReader.MOUSE, () -> {
+      var event=reader.readMouseEvent();
+      if(event.getButton()==org.jline.terminal.MouseEvent.Button.WheelUp)scroll.accept(3);
+      if(event.getButton()==org.jline.terminal.MouseEvent.Button.WheelDown)scroll.accept(-3);
+      if(event.getButton()==org.jline.terminal.MouseEvent.Button.Button1)select.accept(event);
+      return true;
+    });
+    reader.getKeyMaps().get(LineReader.MAIN).bind(new Reference(LineReader.MOUSE),"\u001b[M","\u001b[<");
+  }
+
+  /** During SSE there is no JLine readLine; keep mouse selection responsive without losing typed keys. */
+  public void beginResponseInput() {
+    if(!fullscreen || terminal==null || responseInputRunning)return;
+    responseInputAttributes=terminal.enterRawMode();terminal.trackMouse(Terminal.MouseTracking.Button);responseInputRunning=true;
+    responseInputThread=new Thread(() -> {
+      while(responseInputRunning) {
+        try {
+          String key=readViewerKey(terminal,50);if(key==null)continue;if(key.isEmpty())break;
+          var match=java.util.regex.Pattern.compile("\\u001b\\[<(\\d+);(\\d+);(\\d+)([Mm])").matcher(key);
+          if(match.matches()) {
+            int code=Integer.parseInt(match.group(1)),x=Integer.parseInt(match.group(2))-1,y=Integer.parseInt(match.group(3))-1;
+            if((code&64)!=0)scrollConversation((code&1)==0?3:-3);
+            else if((code&3)==0)selectConversation(new org.jline.terminal.MouseEvent(
+                match.group(4).equals("m")?org.jline.terminal.MouseEvent.Type.Released:(code&32)!=0?org.jline.terminal.MouseEvent.Type.Dragged:org.jline.terminal.MouseEvent.Type.Pressed,
+                org.jline.terminal.MouseEvent.Button.Button1,java.util.EnumSet.noneOf(org.jline.terminal.MouseEvent.Modifier.class),x,y));
+          } else if(key.equals("\u001b[M")) {
+            var event=terminal.readMouseEvent();
+            if(event.getButton()==org.jline.terminal.MouseEvent.Button.WheelUp)scrollConversation(3);
+            else if(event.getButton()==org.jline.terminal.MouseEvent.Button.WheelDown)scrollConversation(-3);else selectConversation(event);
+          } else if(key.equals("\u001bc"))copySelection();
+          else if(key.equals("\u001bl")) {scrollOffset=0;frozenEnd=-1;renderScreen();}
+          else if(key.equals("\u0007")) {clearClipboardNotice();selecting=false;selectionSnapshot=null;selectionAnchor=selectionEnd=-1;renderScreen();}
+          else synchronized(queuedInput) {queuedInput.append(key);}
+        }catch(IOException | RuntimeException failure) {break;}
+      }
+    },"cli-stream-selection");responseInputThread.setDaemon(true);responseInputThread.start();
+  }
+  public void endResponseInput() {
+    responseInputRunning=false;
+    if(responseInputThread!=null && responseInputThread!=Thread.currentThread()) {
+      try {responseInputThread.join(350);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+    }
+    responseInputThread=null;
+    if(responseInputAttributes!=null) {terminal.setAttributes(responseInputAttributes);responseInputAttributes=null;}
+  }
+
+  private synchronized void showClipboardNotice(String message) {
+    clipboardNotice=message;clipboardInput=reader==null?"":reader.getBuffer().toString();long version=++clipboardNoticeVersion;
+    noticeTimer.schedule(() -> {synchronized(ConsoleUI.this) {if(clipboardNoticeVersion==version) {clearClipboardNotice();if(fullscreen)renderActivityFooter();}}},3,java.util.concurrent.TimeUnit.SECONDS);
+  }
+  private synchronized void clearClipboardNotice() {clipboardNoticeVersion++;clipboardNotice="";}
+
+  public void copyText(String text) {
+    String value=sanitize(text);
+    if(value.isBlank()) { showClipboardNotice("没有可复制的内容");return; }
+    try {
+      clipboardWriter.accept(value);
+      showClipboardNotice("已复制 "+value.codePointCount(0,value.length())+" 字符");
+    }catch(RuntimeException e) {showClipboardNotice("剪贴板不可用，复制未完成");}
+    if(fullscreen)renderScreen();else println(clipboardNotice);
+  }
+  private void copySelection() {
+    if(selectionSnapshot==null || selectionAnchor<0 || selectionEnd<0) {showClipboardNotice("请先拖动选择对话文字");renderScreen();return;}
+    copyText(selectionSnapshot.substring(Math.min(selectionAnchor,selectionEnd),Math.max(selectionAnchor,selectionEnd)));
+  }
+  private synchronized void selectConversation(org.jline.terminal.MouseEvent event) {
+    int row=event.getY()-1;
+    if(event.getType()==org.jline.terminal.MouseEvent.Type.Pressed) {
+      if(row<0 || row>=visibleText.size())return;
+      selectionSnapshot=conversationText();selectionAnchor=selectionEnd=positionInLine(row,event.getX());selecting=true;
+    } else if(selecting) {
+      if(row<0)scrollConversation(2);else if(row>=visibleText.size())scrollConversation(-2);
+      row=Math.max(0,Math.min(visibleText.size()-1,row));
+      if(row>=0)selectionEnd=positionInLine(row,event.getX());
+      if(event.getType()==org.jline.terminal.MouseEvent.Type.Released) { selecting=false;copySelection(); }
+    }
+    renderScreen();
+  }
+  private int positionInLine(int row,int column) {
+    String line=visibleText.get(row);int i=0,cells=0;
+    while(i<line.length()) {int cp=line.codePointAt(i),width=codePointWidth(cp);if(cells+width>column)break;cells+=width;i+=Character.charCount(cp);}
+    return Math.min(selectionSnapshot==null?Integer.MAX_VALUE:selectionSnapshot.length(),visibleOffsets.get(row)+i);
+  }
+  private String conversationText() { return String.join("\n",transcript)+(transcript.isEmpty()?"":"\n")+partialLine; }
+
+  private synchronized void scrollConversation(int amount) {
+    if(scrollOffset==0 && amount>0) frozenEnd=scrollLineCount;
+    scrollOffset=Math.max(0,Math.min(Math.max(0,frozenEnd-1),scrollOffset+amount));
+    if(scrollOffset==0)frozenEnd=-1;
+    renderScreen();
+  }
+
   private void renderScreenThrottled() {
     long now = System.nanoTime();
     if (now - lastRenderNanos > 45_000_000L) renderScreen();
   }
 
-  private void renderScreen() {
+  private synchronized void renderScreen() {
     if (!fullscreen) return;
     int width = Math.max(20, terminal.getWidth()) - 1;
     int height = Math.max(8, terminal.getHeight());
-    int contentRows = Math.max(1, height - 4);
-    List<String> lines = new ArrayList<>();
-    for (String line : transcript) lines.addAll(wrap(line, width));
-    if (!partialLine.isEmpty()) lines.addAll(wrap(partialLine.toString(), width));
-    int start = Math.max(0, lines.size() - contentRows);
-    PrintWriter writer = terminal.writer();
-    writer.print("\u001b[H\u001b[2J");
-    writer.print(ConsoleUI.truncateToWidth("旅行助手  ·  " + terminal.getName(), width));
-    writer.print("\r\n");
-    for (int i = 0; i < contentRows; i++) {
-      String line = start + i < lines.size() ? lines.get(start + i) : "";
-      writer.print(ConsoleUI.truncateToWidth(line, width));
-      writer.print("\u001b[K\r\n");
+    String buffer=reader==null?"":reader.getBuffer().toString();
+    List<String> input=new ArrayList<>(wrap(inputPrompt+buffer,width));
+    int cursor=reader==null?0:reader.getBuffer().cursor();
+    String before=inputPrompt+buffer.substring(0,buffer.offsetByCodePoints(0,Math.min(cursor,buffer.codePointCount(0,buffer.length()))));
+    List<String> cursorLines=wrap(before,width);
+    int cursorRow=cursorLines.size()-1;
+    int cursorCol=displayWidth(cursorLines.get(cursorRow));
+    if(cursorCol>=width) { cursorRow++; cursorCol=0; if(input.size()<=cursorRow)input.add(""); }
+    inputRows=Math.min(Math.max(1,input.size()), expandedInput?Math.max(1,height-5):Math.min(6,Math.max(1,height-5)));
+    int inputStart=Math.max(0,cursorRow-inputRows+1);
+    int contentRows = Math.max(1, height - inputRows - 3);
+    List<String> lines=new ArrayList<>();List<Integer> offsets=new ArrayList<>();
+    String text=selectionSnapshot!=null && selecting?selectionSnapshot:conversationText();
+    if(selectionSnapshot!=null && !text.equals(selectionSnapshot)) {selectionSnapshot=null;selectionAnchor=selectionEnd=-1;}
+    int absolute=0;
+    for(String original:text.split("\\n",-1)) {
+      for(String line:wrap(original,width)) {lines.add(line);offsets.add(absolute);absolute+=line.length();}
+      absolute++;
     }
-    writer.print("\u001b[2m" + "─".repeat(width) + "\u001b[0m\u001b[K\r\n");
-    writer.print(ConsoleUI.truncateToWidth("Enter 发送  ·  / 命令菜单  ·  Ctrl+R 搜索历史  ·  Alt+V 图片  ·  ↑↓ 历史", width - 1) + "\u001b[K");
-    writer.print("\u001b[" + height + ";1H");
+    scrollLineCount=lines.size();
+    int end=scrollOffset>0?Math.min(lines.size(),Math.max(0,frozenEnd-scrollOffset)):lines.size();
+    int start=Math.max(0,end-contentRows);
+    visibleText=new ArrayList<>();visibleOffsets=new ArrayList<>();
+    PrintWriter writer = terminal.writer();
+    writer.print("\u001b[1;1H");
+    String header = "旅行助手  ·  " + serviceLabel + "  ·  账号 " + userLabel;
+    if(selecting && selectionSnapshot!=null && !selectionSnapshot.equals(conversationText()))header+=" · 有新消息（选区已冻结）";
+    if(scrollOffset>0) header+=" · 翻阅历史"+(lines.size()>frozenEnd?" · 有新消息":"")+" · Alt+L 返回最新";
+    writer.print(paint(ConsoleUI.truncateToWidth(header, width), AttributedStyle.CYAN, true) + "\u001b[K");
+    for (int i = 0; i < contentRows; i++) {
+      String line = start+i<end ? lines.get(start+i) : "";
+      String painted=styleTranscriptLine(line);
+      if(start+i<end) {
+        int offset=offsets.get(start+i);visibleText.add(line);visibleOffsets.add(offset);
+        if(selectionSnapshot!=null && selectionAnchor!=selectionEnd) {
+          int from=Math.max(0,Math.min(selectionAnchor,selectionEnd)-offset),to=Math.min(line.length(),Math.max(selectionAnchor,selectionEnd)-offset);
+          if(from<to)painted=line.substring(0,from)+"\u001b[7m"+line.substring(from,to)+"\u001b[0m"+line.substring(to);
+        }
+      }
+      writer.print("\u001b["+(i+2)+";1H"+painted+"\u001b[K");
+    }
+    int divider=height-inputRows-1;
+    writer.print("\u001b["+divider+";1H\u001b[2m"+"─".repeat(width)+"\u001b[0m\u001b[K");
+    writer.print("\u001b["+(divider+1)+";1H"+footerText(width)+"\u001b[K");
+    for(int i=0;i<inputRows;i++) writer.print("\u001b["+(divider+2+i)+";1H"+(inputStart+i<input.size()?input.get(inputStart+i):"")+"\u001b[K");
+    writer.print("\u001b["+(divider+2+cursorRow-inputStart)+";"+(cursorCol+1)+"H");
     writer.flush();
     lastRenderNanos = System.nanoTime();
   }
 
-  private static List<String> wrap(String text, int maxWidth) {
+  private String footerText(int width) {
+    String footer = !clipboardNotice.isBlank()?clipboardNotice+" · Alt+C 再复制 · Ctrl+G 取消选区":activityLabel == null
+        ? "Enter 发送 · Alt+Enter 换行 · Alt+E 展开 · 滚轮看历史 · Alt+L 最新"
+        : new String[] {"◒", "◐", "◓", "◑"}[activityFrame] + "  " + activityLabel + "…";
+    return paint(ConsoleUI.truncateToWidth(footer, width - 1),
+        activityLabel == null ? AttributedStyle.WHITE : AttributedStyle.YELLOW,
+        activityLabel != null);
+  }
+
+  private synchronized void renderActivityFooter() {
+    if (!fullscreen || modalView) return;
+    int width = Math.max(20, terminal.getWidth()) - 1;
+    int row = Math.max(8, terminal.getHeight()) - inputRows;
+    var writer = terminal.writer();
+    writer.print("\u001b7\u001b[" + row + ";1H\u001b[2K" + footerText(width) + "\u001b[K\u001b8");
+    writer.flush();
+  }
+
+  private String styleTranscriptLine(String line) {
+    if (!color || line.isEmpty()) return line;
+    if (line.strip().startsWith("▸")) return paint(line, AttributedStyle.YELLOW, true);
+    if(line.strip().equals("旅行助手") || line.startsWith("第") || line.startsWith("  第") || line.contains("逐日摘要")) return paint(line,AttributedStyle.CYAN,true);
+    if(line.contains("未核验") || line.contains("待确认") || line.contains("未知")) return paint(line,AttributedStyle.YELLOW,false);
+    if(line.contains("失败") || line.contains("冲突")) return paint(line,AttributedStyle.RED,true);
+    if(line.strip().startsWith("来源") || line.strip().startsWith("信息依据")) return paint(line,8,false);
+    if (line.startsWith("  ╭") || line.startsWith("  ╰") || line.startsWith("  │")) {
+      if (line.contains("✦")) return paint(line, AttributedStyle.MAGENTA, true);
+      if (line.contains("服务：")) return paint(line, AttributedStyle.GREEN, false);
+      if (line.contains("地址：")) return paint(line, AttributedStyle.BLUE, false);
+      if (line.contains("示例：")) return paint(line, AttributedStyle.YELLOW, true);
+      return paint(line, AttributedStyle.CYAN, true);
+    }
+    if (line.startsWith("你 > ")) {
+      return paint(line, AttributedStyle.GREEN, true);
+    }
+    if (line.startsWith("  [OK]") || line.startsWith("■ ")) {
+      return paint(line, AttributedStyle.GREEN, true);
+    }
+    if (line.startsWith("  [!]") || line.startsWith("  · ") || line.startsWith("· ")) {
+      return paint(line, AttributedStyle.YELLOW, false);
+    }
+    if (line.startsWith("  [x]")) {
+      return paint(line, AttributedStyle.RED, true);
+    }
+    if (line.startsWith("  模型已配置: 否")) {
+      return paint(line, AttributedStyle.YELLOW, false);
+    }
+    if (line.startsWith("==") && line.endsWith("==")) {
+      return paint(line, AttributedStyle.CYAN, true);
+    }
+    if (line.startsWith("  +---") || line.startsWith("  |   Travel Assistant")) {
+      return paint(line, AttributedStyle.CYAN, true);
+    }
+    return line;
+  }
+
+  static List<String> wrap(String text, int maxWidth) {
     text = sanitize(text);
     if (text.isEmpty()) return List.of("");
     List<String> lines = new ArrayList<>();
     StringBuilder line = new StringBuilder();
     int used = 0;
     for (int i = 0; i < text.length();) {
+      // Keep dates, times and decimal amounts intact when they fit on a fresh line.
+      if (Character.isDigit(text.codePointAt(i))) {
+        int end=i;
+        while(end<text.length() && (Character.isDigit(text.charAt(end)) || "-:./~".indexOf(text.charAt(end))>=0)) end++;
+        String token=text.substring(i,end);
+        int tokenWidth=displayWidth(token);
+        if(tokenWidth<=maxWidth && used>0 && used+tokenWidth>maxWidth) {
+          lines.add(line.toString()); line.setLength(0); used=0;
+        }
+        if(tokenWidth<=maxWidth) { line.append(token); used+=tokenWidth; i=end; continue; }
+      }
       int cp = text.codePointAt(i);
+      if(cp=='\n') { lines.add(line.toString());line.setLength(0);used=0;i++;continue; }
       int cells = codePointWidth(cp);
       if (used + cells > maxWidth && used > 0) {
         lines.add(line.toString()); line.setLength(0); used = 0;
@@ -348,18 +617,26 @@ public final class ConsoleUI implements AutoCloseable {
   }
 
   /** Show long output in a scrollable full-screen viewer; q or Esc returns to the prompt. */
+  public void viewLongText(String title,String text) {
+    if(!fullscreen || terminal==null) return;
+    int width=Math.max(19,terminal.getWidth()-1);
+    long rows=text.lines().mapToLong(line -> wrap(line,width).size()).sum();
+    if(rows>Math.max(1,terminal.getHeight()-4)) viewText(title,text);
+  }
+
   public void viewText(String title, String text) {
     if (!fullscreen || terminal == null || reader == null) {
       println(title);
       println(text);
       return;
     }
-    int width = Math.max(20, terminal.getWidth());
+    int width = Math.max(19, terminal.getWidth() - 1);
     int height = Math.max(8, terminal.getHeight());
     int pageSize = Math.max(1, height - 3);
     List<String> lines = new ArrayList<>();
     for (String line : (text == null ? "" : text).split("\\R", -1)) lines.addAll(wrap(line, width));
     int top = 0;
+    modalView=true;
     Attributes previous = terminal.enterRawMode();
     try {
       terminal.echo(false);
@@ -367,18 +644,18 @@ public final class ConsoleUI implements AutoCloseable {
       while (!done) {
         PrintWriter writer = terminal.writer();
         writer.print("\u001b[H\u001b[2J");
-        writer.print(ConsoleUI.truncateToWidth(title, width) + "\r\n");
+        writer.print(paint(ConsoleUI.truncateToWidth(title, width),AttributedStyle.CYAN,true) + "\r\n");
         for (int row = 0; row < pageSize; row++) {
           String line = top + row < lines.size() ? lines.get(top + row) : "";
-          writer.print(line + "\u001b[K\r\n");
+          writer.print(styleTranscriptLine(line) + "\u001b[K\r\n");
         }
-        writer.print("\u001b[2m↑↓/PgUp/PgDn 翻页  ·  Home/End 跳转  ·  q/Esc 返回  ·  "
+        writer.print("\u001b[2m↑↓/PgUp/PgDn 翻页 · c 复制全文 · q/Esc 返回  ·  "
             + Math.min(lines.size(), top + pageSize) + "/" + lines.size() + "\u001b[0m\u001b[K");
         writer.flush();
         String key = readViewerKey(terminal);
         if (key.isEmpty() || "q".equalsIgnoreCase(key) || "\u001b".equals(key)) {
           done = true;
-        } else if ("\r".equals(key) || "\n".equals(key) || " ".equals(key) || "\u001b[6~".equals(key)) top = Math.min(Math.max(0, lines.size() - pageSize), top + pageSize);
+        } else if ("c".equals(key)) { copyText(text); } else if ("\r".equals(key) || "\n".equals(key) || " ".equals(key) || "\u001b[6~".equals(key)) top = Math.min(Math.max(0, lines.size() - pageSize), top + pageSize);
         else if ("\u0010".equals(key) || "\u001b[A".equals(key)) top = Math.max(0, top - 1);
         else if ("\u000e".equals(key) || "\u001b[B".equals(key)) top = Math.min(Math.max(0, lines.size() - pageSize), top + 1);
         else if ("\u0002".equals(key) || "\u001b[5~".equals(key)) top = Math.max(0, top - pageSize);
@@ -390,24 +667,125 @@ public final class ConsoleUI implements AutoCloseable {
       // Keep the primary CLI session usable even if terminal paging fails.
     } finally {
       terminal.setAttributes(previous);
+      modalView=false;
       renderScreen();
     }
   }
 
-  private static String readViewerKey(Terminal terminal) throws IOException {
-    int first = terminal.reader().read();
-    if (first < 0) return "";
-    if (first != 27) return Character.toString((char) first);
-    if (terminal.reader().peek(35) < 0) return "\u001b";
-    StringBuilder sequence = new StringBuilder("\u001b");
-    sequence.append((char) terminal.reader().read());
-    if (sequence.charAt(1) == '[') {
-      while (terminal.reader().peek(35) >= 0 && sequence.length() < 5) {
-        int next = terminal.reader().read(); sequence.append((char) next);
-        if (next >= 0x40 && next <= 0x7e) break;
+  static String readViewerKey(Terminal terminal) throws IOException { return readViewerKey(terminal,0); }
+  private static String readViewerKey(Terminal terminal,long timeout) throws IOException {
+    int first=timeout>0?terminal.reader().read(timeout):terminal.reader().read();
+    if(first==org.jline.utils.NonBlockingReader.READ_EXPIRED)return null;
+    if(first<0)return "";
+    if(first!=27)return Character.toString((char)first);
+    if(terminal.reader().peek(120)<0)return "\u001b";
+    StringBuilder sequence=new StringBuilder("\u001b");
+    sequence.append((char)terminal.reader().read());
+    if(sequence.charAt(1)=='[' || sequence.charAt(1)=='O') {
+      while(terminal.reader().peek(120)>=0 && sequence.length()<32) {
+        int next=terminal.reader().read();sequence.append((char)next);
+        if(next>=0x40 && next<=0x7e)break;
       }
     }
-    return sequence.toString();
+    String key=sequence.toString();
+    // Application-cursor mode and modifier-bearing CSI sequences carry the same arrows.
+    if(key.matches("\\u001b(?:O|\\[)[0-9;]*[ABCD]"))return "\u001b["+key.charAt(key.length()-1);
+    return key;
+  }
+
+
+  private int cellWidth=9, cellHeight=18;
+  public int mapPixelWidth() { return Math.min(2048,Math.max(240,(terminal==null?100:terminal.getWidth()-2)*cellWidth)); }
+  public int mapPixelHeight() { return Math.min(1536,Math.max(120,(terminal==null?30:terminal.getHeight()-8)*cellHeight)); }
+  private void probeCellSize() {
+    try {
+      terminal.writer().print("\u001b[16t");terminal.writer().flush();
+      StringBuilder response=new StringBuilder();long deadline=System.nanoTime()+400_000_000L;
+      while(System.nanoTime()<deadline && response.length()<64) {
+        int ch=terminal.reader().read(40);if(ch<0)continue;response.append((char)ch);if(ch=='t')break;
+      }
+      var match=java.util.regex.Pattern.compile("\\[6;(\\d+);(\\d+)t").matcher(response);
+      if(match.find()) { int h=Integer.parseInt(match.group(1)),w=Integer.parseInt(match.group(2));if(w>=4 && w<=64 && h>=8 && h<=128) { cellWidth=w;cellHeight=h; } }
+    } catch(IOException ignored) { }
+  }
+
+  public record MapFrame(BufferedImage image, String title, String legend) {}
+  @FunctionalInterface public interface MapSource { MapFrame load(String action) throws Exception; }
+
+  /** Probe the terminal instead of printing image escape sequences into unsupported consoles. */
+  public boolean supportsImages() {
+    if(!fullscreen || terminal==null) return false;
+    Attributes prior=terminal.enterRawMode();
+    try {
+      terminal.writer().print("\u001b[c");terminal.writer().flush();
+      StringBuilder answer=new StringBuilder();
+      long deadline=System.nanoTime()+700_000_000L;
+      while(System.nanoTime()<deadline && answer.length()<100) {
+        int ch=terminal.reader().read(70);
+        if(ch>=0) { answer.append((char)ch); if(ch=='c')break; }
+      }
+      return answer.toString().matches("(?s).*\\?[0-9;]*[;]4(?:;[0-9]+)*c.*");
+    } catch(IOException e) { return false; }
+    finally { terminal.setAttributes(prior); }
+  }
+
+  public void viewMap(MapSource source) throws Exception {
+    if(!supportsImages()) { warn("当前终端未报告 Sixel 图像能力，请使用支持图像的 Windows Terminal；未打开浏览器替代。"); return; }
+    modalView=true;
+    Attributes prior=terminal.enterRawMode();
+    terminal.trackMouse(Terminal.MouseTracking.Off);
+    var worker=java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+      Thread thread=new Thread(task,"cli-map-loader");thread.setDaemon(true);return thread;
+    });
+    java.util.concurrent.Future<MapRender> loading=null;
+    try {
+      probeCellSize();
+      String action="initial";
+      boolean first=true;
+      while(true) {
+        String requested=action;
+        int width=mapPixelWidth(),height=mapPixelHeight();
+        mapStatus("正在加载地图… q / Esc 取消并返回",false);
+        loading=worker.submit(() -> {
+          MapFrame frame=source.load(requested);
+          return new MapRender(frame,SixelImage.encode(frame.image(),width,height));
+        });
+        while(!loading.isDone()) {
+          String key=readViewerKey(terminal,60);
+          if(isMapExit(key)) { loading.cancel(true);return; }
+        }
+        try {
+          MapRender render=loading.get();
+          var frame=render.frame();var writer=terminal.writer();
+          writer.print("\u001b[H\u001b[2J"+paint(sanitize(frame.title()),AttributedStyle.CYAN,true)+"\r\n");
+          writer.print(render.image());
+          writer.print("\u001b["+Math.max(3,terminal.getHeight()-6)+";1H");
+          for(String line:wrap(frame.legend(),Math.max(20,terminal.getWidth()-1)).stream().limit(5).toList())writer.print(sanitize(line)+"\r\n");
+          first=false;
+          mapStatus("+/- 缩放 · 方向键移动 · n/p 切换天 · r 复位 · q 返回",false);
+        } catch(java.util.concurrent.ExecutionException e) {
+          mapStatus("地图刷新失败；可按 r 重试、n/p 换天、q 返回"+(first?"":"；保留上次图像"),true);
+        }
+        // Unknown keys neither reload the map nor consume API quota.
+        while(true) {
+          String key=readViewerKey(terminal);
+          if(isMapExit(key))return;
+          if(key.equals("="))key="+";
+          if(key.length()==1)key=key.toLowerCase(java.util.Locale.ROOT);
+          if(java.util.Set.of("+","-","n","p","r","\u001b[A","\u001b[B","\u001b[C","\u001b[D").contains(key)) { action=key;break; }
+        }
+      }
+    } finally {
+      if(loading!=null)loading.cancel(true);
+      worker.shutdownNow();
+      terminal.setAttributes(prior);terminal.trackMouse(Terminal.MouseTracking.Normal);modalView=false;renderScreen();
+    }
+  }
+  private record MapRender(MapFrame frame,String image) {}
+  private static boolean isMapExit(String key) { return key!=null && (key.isEmpty() || key.equalsIgnoreCase("q") || key.equals("\u001b") || key.equals("\u0003")); }
+  private void mapStatus(String message,boolean error) {
+    terminal.writer().print("\u001b["+(terminal.getHeight()-1)+";1H\u001b[2K"+paint(truncateToWidth(message,Math.max(20,terminal.getWidth()-1)),error?AttributedStyle.RED:AttributedStyle.CYAN,false));
+    terminal.writer().flush();
   }
 
   /** 读取敏感输入，回显掩码。无终端时返回 null。 */
@@ -611,27 +989,49 @@ public final class ConsoleUI implements AutoCloseable {
 
   /** 首页横幅。 */
   public void banner(String serviceName, String baseUrl) {
-    println();
-    printlnStyled(paint("  +--------------------------------------------+", AttributedStyle.CYAN, false));
-    printlnStyled(paint("  |   Travel Assistant  /  控制台客户端        |", AttributedStyle.CYAN, true));
-    printlnStyled(paint("  +--------------------------------------------+", AttributedStyle.CYAN, false));
-    kv("服务", serviceName);
-    kv("地址", baseUrl);
-    println(reader != null ? "  输入 / 浏览命令，Tab 补全，Ctrl+R 搜索历史，Alt+V 粘贴图片；/details 展开攻略。"
-        : "  输入 help 查看命令，exit 退出；密码输入不回显。");
+    setServiceLabel(serviceName + " · 已连接");
+    int boxWidth = terminal == null ? 76 : Math.min(96, Math.max(20, terminal.getWidth() - 4));
+    int contentWidth = Math.max(12, boxWidth - 6);
+    List<String> content = new ArrayList<>();
+    content.add("✦ 旅行助手 · 开始规划旅程");
+    content.add("● 服务：" + serviceName + " · 已连接");
+    content.add("↗ 地址：" + baseUrl);
+    content.add("① 输入 help 查看所有操作");
+    content.add("② 输入 register 用户名 注册，再输入 login 用户名 登录");
+    content.add("✦ 示例：我想去杭州玩两天");
+    content.add("登录后直接描述需求；输入 exit 退出");
+    content.add("对话记录保存在本机，可用 /history 查看历史");
+
+    String border = "  ╭" + "─".repeat(boxWidth - 4) + "╮";
+    printlnStyled(paint(border, AttributedStyle.CYAN, false));
+    for (String item : content) {
+      for (String line : wrap(item, contentWidth)) {
+        printlnStyled(paint("  │ " + padRight(line, contentWidth) + " │", AttributedStyle.CYAN, false));
+      }
+    }
+    printlnStyled(paint("  ╰" + "─".repeat(boxWidth - 4) + "╯", AttributedStyle.CYAN, false));
   }
 
   private String paint(String text, int foreground, boolean bold) {
     String safe = sanitize(text);
-    if (!color || fullscreen || safe.isEmpty()) {
+    if (!color || safe.isEmpty()) {
       return safe;
     }
     AttributedStyle style = AttributedStyle.DEFAULT.foreground(foreground);
     if (bold) {
       style = style.bold();
     }
-    return new AttributedStringBuilder().style(style).append(safe)
-        .toAttributedString().toAnsi();
+    int ansi = switch (foreground) {
+      case AttributedStyle.CYAN -> 96;
+      case AttributedStyle.GREEN -> 92;
+      case AttributedStyle.YELLOW -> 93;
+      case AttributedStyle.RED -> 91;
+      case AttributedStyle.MAGENTA -> 95;
+      case AttributedStyle.BLUE -> 94;
+      case 8 -> 90;
+      default -> 97;
+    };
+    return "\u001b[" + (bold ? "1;" : "") + ansi + "m" + safe + "\u001b[0m";
   }
 
   private void printlnStyled(String text) {
@@ -789,7 +1189,10 @@ public final class ConsoleUI implements AutoCloseable {
 
   @Override
   public void close() {
+    noticeTimer.shutdownNow();
+    endResponseInput();
     if (fullscreen && terminal != null) {
+      terminal.trackMouse(Terminal.MouseTracking.Off);
       terminal.puts(org.jline.utils.InfoCmp.Capability.exit_ca_mode);
       terminal.writer().flush();
       fullscreen = false;
@@ -801,5 +1204,18 @@ public final class ConsoleUI implements AutoCloseable {
         // 关闭终端失败不影响已经完成的输出。
       }
     }
+  }
+  public void subheading(String text) {
+    println();
+    printlnStyled(paint("  ▸ " + sanitize(text), AttributedStyle.YELLOW, true));
+  }
+
+  public void paragraph(String text) {
+    for (String line : sanitize(text).split("\n", -1)) println(line.isEmpty() ? "" : "  " + line);
+  }
+
+  static String styleLine(String plainBody, String sgr, boolean color) {
+    if (!color || sgr == null || sgr.isEmpty()) return plainBody;
+    return sgr + plainBody + "\u001b[0m";
   }
 }
