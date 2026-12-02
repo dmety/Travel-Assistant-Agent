@@ -73,6 +73,8 @@ Windows 下重新构建前，先停止正在从 `travel-server/target/` 运行�
 1. 准备 MySQL 8.0+，创建独立数据库 `travel_assistant`（`utf8mb4`），为应用配置该库的连接及建表、查询、写入权限。公共连接及连接池配置在 `travel-server/src/main/resources/application.yml`，默认连接本机 `3306/travel_assistant`，连接池最大 5。
 2. 在本地 `.env` 中填写 `SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`；需要时设置 `SPRING_DATASOURCE_URL`。启动脚本会读取该文件，无需修改或重新构建 JAR。IDE 或直接 `java -jar` 启动时需在进程环境中设置同名变量（Spring Boot 不会自动读取 `.env`）。不要提交真实凭据。
 
+现行表、字段含义与 JSON 内业务字段见 [数据库设计第 0 节](docs/数据库设计.md#0-当前已实现的物理设计与数据字典)。已建库的表字段注释可使用 [注释升级脚本](sql/annotate_existing_tables.sql) 补齐；重复执行初始化 SQL 不会更新已有注释。
+
 手动初始化可使用 [建库建表 SQL](sql/travel_assistant.sql)。从项目根目录进入 MySQL 客户端后执行 `SOURCE sql/travel_assistant.sql;`，创建 `travel_assistant` 库和 9 张表。脚本可重复执行，不删除已有数据、不修改已有表结构，也不包含业务数据或账号凭据；自定义库名时需同步调整脚本中的建库与 `USE` 语句。
 
 3. 首次启动自动创建 `travel_` 前缀业务表。连接或建表失败会阻止启动，不会静默回退 JSON。

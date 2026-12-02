@@ -41,16 +41,34 @@ public class MysqlPersistenceConfiguration {
       @Value("${travel.mysql.import-json:false}") boolean importJson) {
     JdbcTemplate jdbc = new JdbcTemplate(ds);
     for (String table : JdbcRecordTable.TABLES) {
+      String title = switch (table) {
+        case "accounts" -> "账号";
+        case "itineraries" -> "行程聚合";
+        case "invitations" -> "行程邀请";
+        case "comments" -> "行程留言";
+        case "changelog" -> "行程修改记录";
+        case "candidates" -> "决策候选项";
+        case "votes" -> "候选投票";
+        case "demo_ticket_orders" -> "沙箱演示订单";
+        default -> throw new IllegalArgumentException("Unknown table");
+      };
+      String reserved = "预留字段，当前业务写入不使用";
+      String scopeComment = Set.of("invitations", "comments", "changelog", "candidates", "votes").contains(table)
+          ? "关联行程标识，对应 payload.itineraryId" : reserved;
+      String refComment = table.equals("votes") ? "关联候选标识，对应 payload.candidateId" : reserved;
+      String actorComment = table.equals("votes") ? "投票用户名，对应 payload.voter"
+          : table.equals("demo_ticket_orders") ? "订单所属用户名，对应 payload.owner" : reserved;
       jdbc.execute("CREATE TABLE IF NOT EXISTS travel_" + table + " ("
-          + "id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY, "
-          + "scope_id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, "
-          + "ref_id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, "
-          + "actor VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, payload JSON NOT NULL, "
+          + "id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY COMMENT '"
+          + (table.equals("accounts") ? "账号用户名，区分大小写，主键" : title + "标识，主键") + "', "
+          + "scope_id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '" + scopeComment + "', "
+          + "ref_id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '" + refComment + "', "
+          + "actor VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '" + actorComment + "', payload JSON NOT NULL COMMENT '" + title + "完整 JSON，字段结构见对应 Java 领域记录', "
           + "INDEX ix_scope (scope_id), INDEX ix_actor (actor)"
           + (table.equals("votes") ? ", UNIQUE KEY uq_vote (ref_id, actor)" : "")
-          + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+          + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='" + title + "'");
     }
-    jdbc.execute("CREATE TABLE IF NOT EXISTS travel_import_history (version INT PRIMARY KEY) ENGINE=InnoDB");
+    jdbc.execute("CREATE TABLE IF NOT EXISTS travel_import_history (version INT PRIMARY KEY COMMENT '一次性 JSON 导入版本；版本 1 表示已成功导入') ENGINE=InnoDB COMMENT='JSON 导入完成记录，不是表结构迁移版本'");
     if (importJson) importJson(jdbc, mapper, directory, new TransactionTemplate(new DataSourceTransactionManager(ds)));
     return jdbc;
   }
