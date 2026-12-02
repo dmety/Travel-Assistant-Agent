@@ -16,7 +16,7 @@
 | 成员协作 | 邀请成员、按板块授权、评论与变更记录 |
 | 候选与投票 | 汇总候选方案或景点，通过投票辅助共同决策 |
 | 预算与时间检查 | 汇总费用、分析预算，并提示行程中的时间冲突等问题 |
-| 全国景点检索 | 查询本地景点知识库；当前 7,757 条记录，按省分片维护。北京、上海、深圳为当前重点核验城市 |
+| 全国景点检索 | 查询本地景点知识库；当前 15,177 条记录，按省分片维护。北京、上海、深圳为当前重点核验城市 |
 | 导出与归档 | 导出文本行程，归档及恢复行程 |
 | 对话式入口 | 工作台规划视图 `/planner.html#plan` 一句话说需求，由模型解析意图与槽位（目的地、天数、人数、预算、日期、偏好），日期与数值边界由 Java 校验；缺项改为点选补问，闲聊、找吃的、问天气分流到各自链路 |
 | Agent 运行时 | `AgentProvider` 契约 + 注册表 + L1 编排层；票务、天气、灵感、美食按子 Agent 提供能力，主 Agent 汇总全量供料后整理草案再投票；缺密钥、超时或报错按 `DEGRADED` 如实降级，不编造结果 |
@@ -34,11 +34,7 @@ Agent 由模型看着工具清单自己决定查什么，工具执行仍在 Java
 | 已测试 | 仓库内已有对应测试类并通过 `mvn verify` 与 `tools/acceptance.py`；**未执行的测试不算通过** |
 | 后续计划 | 只在 `docs/` 设计与版本规划里出现，代码中还没有落地 |
 
-截至本次更新，仓库内有 290 个 Java 文件、88 个接口映射、81 个测试类共 650 个 `@Test`；这是静态盘点结果，不代表本轮已执行构建。团队正式验收与自动化检查分别记录，见 [需求文档](docs/需求文档.md) 与 `reports/current/`。
-
-以上说明当前代码提供的能力；版本设计、自动化检查与团队正式验收分别管理，不代表所有规划功能均已完成。
-
-> 统计口径：截至 2026-11-15，`origin/main`（`4fe10c5`）共 100 个测试类、717 个 `@Test`，比 11-12 多 24 个；`tools/acceptance.py` 为 77 处 `check()`。新增用例**尚未在文档侧重跑** `mvn verify`，最新一次完整通过记录仍是 11-12 的 693 个。
+截至 2026-12-01，仓库有 357 个 Java 文件，112 个包含 `@Test` 的测试文件、966 处 `@Test` 标注。这是静态盘点，本轮 `mvn -B verify` 通过：服务端 966 项（1 项真实 MySQL 测试因未配置专用测试库跳过），客户端 70 项，失败和错误均为 0；JaCoCo 门禁及默认 JSON 隔离模式的 `tools/acceptance.py`（含重启恢复）通过。该结果不代表真实 MySQL 回归或移动端构建通过；团队正式验收另见 [需求文档](docs/需求文档.md) 与 `reports/current/`。
 
 ## 快速开始
 
@@ -75,7 +71,7 @@ Windows 下重新构建前，先停止正在从 `travel-server/target/` 运行�
 正常运行默认使用 MySQL，覆盖账号、行程、邀请、留言、修改记录、候选、选票和演示订单；全国景点索引、来源证据和购票规则沿用现有文件流程。
 
 1. 准备 MySQL 8.0+，创建独立数据库 `travel_assistant`（`utf8mb4`），为应用配置该库的连接及建表、查询、写入权限。公共连接及连接池配置在 `travel-server/src/main/resources/application.yml`，默认连接本机 `3306/travel_assistant`，连接池最大 5。
-2. 直接在 `travel-server/src/main/resources/application.yml` 的 `spring.datasource.username`、`spring.datasource.password` 填写本机数据库账号和密码；地址有差异时修改同一位置的 `url`。随后使用原有启动脚本、IDE 或 `java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar`，无需额外配置文件、profile 或路径参数。修改 classpath 配置后需重新构建 JAR。提交代码前不要纳入真实凭据。
+2. 在本地 `.env` 中填写 `SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`；需要时设置 `SPRING_DATASOURCE_URL`。启动脚本会读取该文件，无需修改或重新构建 JAR。IDE 或直接 `java -jar` 启动时需在进程环境中设置同名变量（Spring Boot 不会自动读取 `.env`）。不要提交真实凭据。
 
 手动初始化可使用 [建库建表 SQL](sql/travel_assistant.sql)。从项目根目录进入 MySQL 客户端后执行 `SOURCE sql/travel_assistant.sql;`，创建 `travel_assistant` 库和 9 张表。脚本可重复执行，不删除已有数据、不修改已有表结构，也不包含业务数据或账号凭据；自定义库名时需同步调整脚本中的建库与 `USE` 语句。
 
@@ -132,7 +128,9 @@ java -jar travel-client/target/travel-client-0.1.0-SNAPSHOT.jar http://localhost
 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `SERVER_PORT` | `8080` | 服务端口；修改后需同步调整页面地址和客户端服务地址 |
-| `TRAVEL_DATA_DIR` | `./data` | 业务数据目录，相对路径以启动时的工作目录为准 |
+| `SPRING_DATASOURCE_URL` | 本机 `3306/travel_assistant` | 默认 MySQL 业务库 JDBC 地址 |
+| `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | 空 | 默认 MySQL 模式必填，通过环境注入 |
+| `TRAVEL_DATA_DIR` | `./data` | 知识库与配置目录；JSON 模式含业务数据，相对路径以启动目录为准 |
 | `ATTRACTION_KB_PATH` | 数据目录下的 `attractions_index.json` | 只读景点运行索引路径 |
 | `TICKET_RULE_FILE` | 数据目录下的 `ticket_rules.json` | 三景点规则与字段级来源，人工核验快照 |
 | `TICKET_CHANNEL_FILE` | 数据目录下的 `ticket_channels.json` | 人工维护的官方购票入口文件路径 |
@@ -172,12 +170,18 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar
 ```powershell
 python -B tools/kb_shards.py --check
 python -B tools/build_attraction_index.py --check
+python -B tools/agent/check_provider_contract.py --self-test
+python -B tools/agent/check_provider_contract.py
+python -B tools/agent/food_provider_server.py --self-test
+python -B tools/agent/plan_vote.py
 python -B tools/kb_quality_gate.py
+$env:PYTHONPATH = "tools" + [IO.Path]::PathSeparator + $env:PYTHONPATH
+python -B -m unittest kb.test_coordinates -v
 mvn clean verify
 python -B tools/acceptance.py
 ```
 
-五步分别检查分片一致性、知识库与运行索引一致性、知识库治理欠账、执行 Maven 测试和覆盖率检查、执行真实 HTTP 业务及进程重启恢复回归。最后一步依赖前一步生成的服务端 JAR。
+以上与 `tools/gate.sh` 对齐：检查分片和索引一致性、Provider 契约及自测、投票规则、知识库治理和坐标转换，再执行 Maven 测试与覆盖率检查、真实 HTTP 业务及进程重启恢复回归。最后一步依赖前一步生成的服务端 JAR。
 
 治理审计要求存量欠账在 `tools/kb_quality_waivers.json` 逐项登记理由与证据；未登记的新失败、欠账恶化或豁免过期都会让门禁失败。**推荐直接用 `bash tools/gate.sh` 一次跑完上述全部检查**，脚本会自动探测 `MVN` 或 `MAVEN_HOME`。
 
@@ -185,9 +189,9 @@ python -B tools/acceptance.py
 
 ### 知识库维护
 
-知识库保留全国景点检索范围，当前 **7,757 条**记录、按省分成 30 个分片；北京、上海、深圳为当前重点核验城市。字段有值不等于已核验，历史快照不代表实时信息；未知票价不能视为免费，未知开放时间不能视为全天开放。
+知识库保留全国景点检索范围，当前 **15,177 条**记录、按省分成 30 个分片；北京、上海、深圳为当前重点核验城市。字段有值不等于已核验，历史快照不代表实时信息；未知票价不能视为免费，未知开放时间不能视为全天开放。
 
-`data/china_attractions.json` 是 6.3 MiB 的单行产物，不直接编辑。编辑源按省切成 30 个小文件，放在 `data/attractions/`，每个文件一条记录一行，最大 524 KiB。改广东某景点的票价，只需打开 `广东省.json` 改那一行，再一键同步：
+`data/china_attractions.json` 是 14.0 MiB 的单行产物，不直接编辑。编辑源按省切成 30 个小文件，放在 `data/attractions/`，每个文件一条记录一行，最大 1,120 KiB。改广东某景点的票价，只需打开 `广东省.json` 改那一行，再一键同步：
 
 ```powershell
 python -B tools/kb_shards.py --check   # 确认分片与当前主库一致
@@ -211,6 +215,7 @@ python -B tools/kb_shards.py --sync    # 分片 -> 主库 -> 运行索引
 | `travel-server/` | Spring Boot 后端、REST API 与浏览器联调页面 |
 | `travel-client/` | 控制台客户端 |
 | `travel-common/` | 共享模型 |
+| `travel-mobile/` | Flutter 移动客户端；运行、接口和验证边界见其 [README](travel-mobile/README.md) |
 | `data/` | 全国源库产物、`attractions/` 按省分片编辑源、运行索引与购票配置；业务运行数据由各 `Store` 按需创建，不提交 |
 | `tools/` | 构建检查、数据维护与回归入口 |
 | `reports/` | `current/` 为当前核验清单，`evidence/` 为来源证据，`archive/` 为历史治理记录 |
