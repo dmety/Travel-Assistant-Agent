@@ -1417,7 +1417,7 @@ curl -b cookies.txt -X POST http://localhost:8080/api/logout
 | 分片编辑源 | `data/attractions/*.json`（按省切成 30 个小文件，一条记录一行）；`python -B tools/kb_shards.py --check` 要求分片合成结果与 `china_attractions.json` 逐字节一致 |
 | 一键同步 | `python -B tools/kb_shards.py --sync` 贯通「分片 → 主库 → 运行索引」；`tools/gate.sh` 第一步做分片一致性校验 |
 | 字段视图 | `tools/kb_modules.py --split` 可按需生成本地视图，目录不入库、不参与门禁，2026-11-08 的 data 目录优化已移除常驻副本 |
-| 数据目录 | `data/` 只保留编辑源、两份产物与购票配置；运行态 JSON 按需创建、不提交，仓库不预置空数组种子 |
+| 数据存储 | 业务数据默认使用 MySQL + JDBC Store；`data/` 保留知识库与配置，显式 JSON 模式的业务文件按需创建、不提交。配置与迁移见 README |
 | 加载时机 | 服务端启动，`AttractionStore#load()` |
 | 库路径 | `ATTRACTION_KB_PATH`，默认 `${TRAVEL_DATA_DIR}/attractions_index.json` |
 | 索引 | 城市/省份（含别名）、名称、ID 三套内存索引 |
