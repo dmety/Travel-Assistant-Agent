@@ -18,10 +18,10 @@ server:
         secure: ${SESSION_COOKIE_SECURE:false}
 spring:
   datasource:
-    url: jdbc:mysql://localhost:3306/travel_assistant?characterEncoding=UTF-8
-    # 填写本机数据库账号和密码。
-    username: "root"
-    password: "248650"
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/travel_assistant?characterEncoding=UTF-8}
+    # 由进程环境变量或启动脚本读取的本地 .env 注入，不提交真实凭据。
+    username: ${SPRING_DATASOURCE_USERNAME:}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
     hikari:
       maximum-pool-size: 5
       connection-timeout: 30000
