@@ -445,16 +445,13 @@ public final class DraftAssembler {
         .map(Attraction.FieldEvidence::value).findFirst().orElse(null);
     String popularity = comments == null
         ? "评价量/热度未返回，热门程度未核验"
-        : "接口评价量=" + comments + "，来源=" + attraction.fieldSource("commentCount")
-            + "；评价量不等于实时客流";
+        : "评价量=" + comments + "；评价量不等于实时客流";
     if (level != null) {
-      return "匹配必去点和偏好后按可见评分/等级排序；等级「" + level + "」，来源「"
-          + attraction.fieldSource("level") + "」；评分="
+      return "按可见评分/等级排序；等级「" + level + "」；评分="
           + (rating == null ? "未返回" : rating) + "；" + popularity;
     }
     if (rating != null) {
-      return "等级未返回，按可见评分「" + rating + "」排序，字段来源「"
-          + attraction.fieldSource("rating") + "」；" + popularity;
+      return "等级未返回，按可见评分「" + rating + "」排序；" + popularity;
     }
     return "来自目的地景点检索结果；等级、评分、热度/评论量均未返回，无法核验其热门程度";
   }
