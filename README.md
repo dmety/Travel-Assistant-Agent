@@ -120,7 +120,7 @@ java -jar travel-client/target/travel-client-0.1.0-SNAPSHOT.jar http://localhost
 有真实终端且不传子命令时进入 JLine 交互命令台；无交互终端时执行服务连通性检查。CLI 能力、沙箱购票演示、自驾与停车用法见[CLI 使用文档](docs/CLI使用文档.md)。也可以直接查询景点：
 
 ```powershell
-java -jar travel-client/target/travel-client-0.1.0-SNAPSHOT.jar http://localhost:8080 attractions 杭州
+pwsh -File .\tools\run-client.ps1 http://localhost:8080
 ```
 
 ## 可选配置

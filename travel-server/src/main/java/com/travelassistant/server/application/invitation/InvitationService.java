@@ -10,6 +10,7 @@ import com.travelassistant.server.domain.itinerary.Section;
 import com.travelassistant.server.infrastructure.persistence.AccountStore;
 import com.travelassistant.server.infrastructure.persistence.InvitationStore;
 import com.travelassistant.server.infrastructure.persistence.ItineraryStore;
+import com.travelassistant.server.infrastructure.persistence.RecordIds;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -28,6 +29,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class InvitationService {
+  private RecordIds ids = () -> java.util.UUID.randomUUID().toString();
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRecordIds(RecordIds ids) { this.ids = ids; }
   private final InvitationStore store;
   private final ItineraryStore itineraries;
   private final AccountStore accounts;
@@ -53,6 +58,7 @@ public class InvitationService {
   public InviteResult invite(String itineraryId, String inviter, String invitee,
       Set<Section> editSections) {
     synchronized (lock) {
+      // 只有行程创建者能邀请已注册且尚未加入的用户。
       Itinerary it = requireItinerary(itineraryId);
       if (!it.owner().equals(inviter)) {
         throw new ItineraryForbiddenException();
@@ -70,6 +76,7 @@ public class InvitationService {
       if (isMember(it, name)) {
         throw new InvalidItineraryException("该用户已是行程成员：" + name);
       }
+      // 同一用户已有待处理邀请时更新授权板块，避免重复插入。
       Optional<Invitation> pending = store.findByItinerary(itineraryId).stream()
           .filter(i -> i.invitee().equals(name))
           .filter(Invitation::isPending)
@@ -79,7 +86,7 @@ public class InvitationService {
             it.title(), false);
       }
       return new InviteResult(
-          store.save(Invitation.create(itineraryId, inviter, name, editSections)), it.title(), true);
+          store.save(Invitation.create(ids.next(), itineraryId, inviter, name, editSections)), it.title(), true);
     }
   }
 
@@ -113,6 +120,7 @@ public class InvitationService {
   /** 接受邀请：成为成员并获得邀请中指定的板块编辑权限。 */
   public InvitationSummary accept(String invitationId, String user) {
     synchronized (lock) {
+      // 校验受邀人和待处理状态，再更新行程成员及邀请状态。
       Invitation inv = requirePending(invitationId, user);
       Itinerary it = requireItinerary(inv.itineraryId());
       // 先加成员再落状态：万一写行程失败，邀请仍是 PENDING，受邀者可重试

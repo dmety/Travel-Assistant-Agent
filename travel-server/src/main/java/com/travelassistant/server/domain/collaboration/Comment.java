@@ -29,6 +29,10 @@ public record Comment(
   }
 
   public static Comment create(String itineraryId, String author, String content) {
-    return new Comment(UUID.randomUUID().toString(), itineraryId, author, content, Instant.now());
+    return create(UUID.randomUUID().toString(), itineraryId, author, content);
+  }
+
+  public static Comment create(String id, String itineraryId, String author, String content) {
+    return new Comment(id, itineraryId, author, content, Instant.now());
   }
 }

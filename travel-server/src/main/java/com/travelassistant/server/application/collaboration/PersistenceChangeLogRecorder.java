@@ -2,6 +2,7 @@ package com.travelassistant.server.application.collaboration;
 
 import com.travelassistant.server.domain.collaboration.ChangeEntry;
 import com.travelassistant.server.infrastructure.persistence.CollaborationStore;
+import com.travelassistant.server.infrastructure.persistence.RecordIds;
 import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,6 +17,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class PersistenceChangeLogRecorder implements ChangeLogRecorder {
+  private RecordIds ids = () -> java.util.UUID.randomUUID().toString();
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRecordIds(RecordIds ids) { this.ids = ids; }
   private static final Logger log = LoggerFactory.getLogger(PersistenceChangeLogRecorder.class);
 
   private final CollaborationStore store;
@@ -42,8 +47,9 @@ public class PersistenceChangeLogRecorder implements ChangeLogRecorder {
   @Override
   public void record(String itineraryId, String actor, String section, String summary,
       long version) {
+    // 修改日志独立写入。写入失败只记警告，不撤销已保存的行程。
     try {
-      store.addChange(ChangeEntry.of(itineraryId, actor, section, summary, version,
+      store.addChange(ChangeEntry.of(ids.next(), itineraryId, actor, section, summary, version,
           clock.instant()));
     } catch (RuntimeException e) {
       log.warn("写入修改记录失败（行程 {}，板块 {}）：{}", itineraryId, section, e.getMessage());

@@ -15,6 +15,7 @@ import com.travelassistant.server.infrastructure.persistence.AccountStore;
 import com.travelassistant.server.infrastructure.persistence.CollaborationStore;
 import com.travelassistant.server.infrastructure.persistence.DecisionStore;
 import com.travelassistant.server.infrastructure.persistence.ItineraryStore;
+import com.travelassistant.server.infrastructure.persistence.RecordIds;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ItineraryService {
+  private RecordIds ids = () -> UUID.randomUUID().toString();
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRecordIds(RecordIds ids) { this.ids = ids; }
   /** 写锁分片数：固定长度，避免按 id 建锁导致 Map 无限增长。 */
   private static final int LOCK_STRIPES = 64;
 
@@ -64,7 +69,7 @@ public class ItineraryService {
       throw new InvalidItineraryException("行程标题不能为空");
     }
     validatePlanPeriod(plan);
-    Itinerary it = Itinerary.create(owner, title.trim(), plan);
+    Itinerary it = Itinerary.create(ids.next(), owner, title.trim(), plan);
     store.save(it);
     changeLog.record(it.id(), owner, "ITINERARY", "创建行程「" + it.title() + "」", it.version());
     return it;
@@ -149,11 +154,13 @@ public class ItineraryService {
   }
 
   public Itinerary updatePlan(String id, String user, Plan plan, long version) {
+    // 在同一行程的写锁内读取、校验并保存，避免单实例并发修改互相覆盖。
     return inWriteLock(id, () -> {
       Itinerary it = requireExists(id);
       requireEdit(it, user, Section.PLAN);
       checkVersion(it, version);
       validatePlanPeriod(plan);
+      // 生成版本加一的新行程，保存后单独记录修改摘要。
       Itinerary updated = it.withPlan(plan);
       store.save(updated);
       changeLog.record(id, user, "PLAN", describePlanChange(it.plan(), plan), updated.version());
@@ -437,7 +444,7 @@ public class ItineraryService {
       changeLog.record(id, user, "MEMBER", "成员 " + user + " 退出", updated.version());
       // 广播给仍在行程里的成员：留言区多一条系统留言，协作面板轮询即可见。
       // 与修改记录同一口径——旁路数据，不再动版本号。
-      collaboration.addComment(Comment.create(id, user,
+      collaboration.addComment(Comment.create(ids.next(), id, user,
           "我退出了行程「" + (it.title() == null || it.title().isBlank() ? id : it.title()) + "」"));
       return null;
     });

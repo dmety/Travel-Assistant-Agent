@@ -137,7 +137,7 @@ public class ChatTools {
     this.jumdata = jumdata;
   }
 
-  /** Compatibility constructor for callers built before the Jumdata provider was added. */
+  /** 为在添加 Jumdata 提供程序之前构建的调用方提供的兼容性构造函数。 */
   public ChatTools(PlaceResolver places, AttractionStore store,
       AgentOrchestrator orchestrator, VoteOrchestrator votes, ObjectMapper mapper,
       MapTools maps, TicketService tickets, BaiduAgentPlanClient agentPlan) {
@@ -154,7 +154,7 @@ public class ChatTools {
   /**
    * 给模型看的工具清单（OpenAI function calling 格式）。
    *
-   * <p>描述写得像给人看的说明书：「什么时候该用」比「参数是什么」更能决定模型的选择。
+   * <p>描述：「什么时候该用」比「参数是什么」更能决定模型的选择。
    */
   public static final List<Map<String, Object>> SPECS = List.of(
       fn("resolve_place", "核实地名属于哪座城市、是不是具体景点；不确定归属时先调它。",

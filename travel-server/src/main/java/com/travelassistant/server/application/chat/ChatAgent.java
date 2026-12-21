@@ -125,6 +125,7 @@ public class ChatAgent {
     String text = message == null ? "" : message.strip();
     List<String> attachedImages = images == null ? List.of() : List.copyOf(images);
     ConversationState known = state == null ? ConversationState.empty() : state;
+    // 结合历史会话更新出行条件，供后续模型调用和工具查询使用。
     // 旧会话可能存着「华山→济南」这种错城市：著名景点以权威归属为准，
     // 否则第二轮「4天3人」会照着济南/成都排一版跨省草案
     FamousPlaces.Entry activePlace = activePlace(text, history);
@@ -174,11 +175,12 @@ public class ChatAgent {
     boolean voted = false;
     long deadline = System.currentTimeMillis() + BUDGET_MS;
 
+    // 在步数和时间预算内循环调用模型与工具，收集工具卡片供最终回复使用。
     for (int step = 0; step < MAX_STEPS; step++) {
       ModelTurn turn;
       StreamingReply streaming = onDelta == null ? null : new StreamingReply(onDelta);
       try {
-        // Forward cleaned stable prefixes while the upstream model is still producing tokens.
+        // 在上游模型仍在生成词元时，转发清理后的稳定前缀。
         if (onDelta == null) {
           turn = attachedImages.isEmpty()
               ? model.chat(messages, ChatTools.SPECS, REPLY_TOKENS)

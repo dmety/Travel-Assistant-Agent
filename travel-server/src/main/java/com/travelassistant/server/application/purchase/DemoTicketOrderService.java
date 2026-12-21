@@ -4,6 +4,7 @@ import com.travelassistant.server.application.purchase.spi.PaymentGateway;
 import com.travelassistant.server.application.purchase.spi.TicketIssuer;
 import com.travelassistant.server.domain.ticket.DemoTicketOrder;
 import com.travelassistant.server.infrastructure.persistence.DemoTicketOrderStore;
+import com.travelassistant.server.infrastructure.persistence.RecordIds;
 import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -17,6 +18,10 @@ import org.springframework.stereotype.Service;
 /** 沙箱交易闭环。演示金额为固定 CNY 1.00/件，不是景区票价或供应商报价。 */
 @Service
 public class DemoTicketOrderService {
+  private RecordIds ids = () -> UUID.randomUUID().toString();
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRecordIds(RecordIds ids) { this.ids = ids; }
   public static final String PRODUCT_CODE = "DEMO_ADMISSION";
   public static final BigDecimal DEMO_UNIT_AMOUNT = new BigDecimal("1.00");
   private static final String NOTICE = "沙箱演示订单；支付状态为模拟确认；演示票不代表景区正式出票或可入园。";
@@ -75,8 +80,9 @@ public class DemoTicketOrderService {
     if (quantity < 1 || quantity > 10) throw new InvalidDemoOrderException("数量须为 1 至 10");
     String attractionId = request.attractionId() == null || request.attractionId().isBlank()
         ? null : request.attractionId().strip();
+    // 沙箱按固定演示单价计算金额，创建后先保存为待支付。
     BigDecimal amount = DEMO_UNIT_AMOUNT.multiply(BigDecimal.valueOf(quantity));
-    String id = UUID.randomUUID().toString();
+    String id = ids.next();
     Instant now = Instant.now();
     DemoTicketOrder order = new DemoTicketOrder(id, owner, attractionId,
         request.attractionName().strip(), PRODUCT_CODE, "景点门票模拟商品", quantity,
@@ -100,6 +106,7 @@ public class DemoTicketOrderService {
   /** 沙箱确认与出票在一次持久化更新中完成；同一通知重复投递不会重复出票。 */
   public synchronized DemoTicketOrder confirmSandboxPayment(String owner, String id,
       PaymentRequest payment) {
+    // 先核对订单归属、支付事件和金额，重复确认已支付订单时直接返回原记录。
     DemoTicketOrder order = get(owner, id);
     if (!paymentGateway.sandbox()) throw new IllegalStateException("当前未启用沙箱适配器");
     if (payment == null) throw new InvalidDemoOrderException("缺少沙箱支付确认内容");
@@ -111,6 +118,7 @@ public class DemoTicketOrderService {
     if (!"PAYMENT_PENDING".equals(order.orderStatus())) {
       throw new InvalidDemoOrderException("当前订单状态不能确认支付：" + order.orderStatus());
     }
+    // 模拟出票后将支付、订单和票据状态一起写回订单 JSON。
     String ticketId = ticketIssuer.issue(order.id(), order.attractionName(),
         order.productName(), order.quantity());
     Instant now = Instant.now();

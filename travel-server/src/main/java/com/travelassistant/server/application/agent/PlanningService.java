@@ -70,6 +70,7 @@ public class PlanningService {
   }
 
   private PlanDraft plan(PlanningRequest request, boolean withAdvice) {
+    // 规划必须有目的地；景点事实先从知识库和地图查询，再按需求筛选。
     if (request == null || request.destination() == null || request.destination().isBlank()) {
       throw new InvalidPlanningRequestException("请填写目的地");
     }

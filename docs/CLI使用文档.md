@@ -28,6 +28,8 @@ mvn '-DskipTests' package
 
 直接执行 `java -jar` 不会读取 `.env`；如不使用启动脚本，需在启动前手动设置对应环境变量。
 
+Windows 也可双击项目根目录的 `run-client.bat`。它会读取项目的 `.env`，复用健康的本地服务，或启动后台服务并等待就绪，再打开 CLI。也可执行 `./run-client.bat attractions 杭州` 进行一次查询。端口按 `TRAVEL_CLI_PORT`、`SERVER_PORT`、`8080` 的顺序选取。修改 `.env` 后需要重启已运行的服务，才能应用新的地图密钥等配置。
+
 - 另开 PowerShell 7 窗口启动 CLI（脚本会设置终端与 Java 的 UTF-8 编码）：
 
 ```powershell

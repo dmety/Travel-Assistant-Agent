@@ -28,8 +28,13 @@ public record Vote(
 
   public static Vote create(String itineraryId, String candidateId, String voter,
       VoteChoice choice) {
+    return create(UUID.randomUUID().toString(), itineraryId, candidateId, voter, choice);
+  }
+
+  public static Vote create(String id, String itineraryId, String candidateId, String voter,
+      VoteChoice choice) {
     Instant now = Instant.now();
-    return new Vote(UUID.randomUUID().toString(), itineraryId, candidateId, voter, choice,
+    return new Vote(id, itineraryId, candidateId, voter, choice,
         now, now);
   }
 

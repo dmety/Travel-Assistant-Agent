@@ -40,6 +40,7 @@ public class MysqlPersistenceConfiguration {
       @Value("${travel.data-directory}") String directory,
       @Value("${travel.mysql.import-json:false}") boolean importJson) {
     JdbcTemplate jdbc = new JdbcTemplate(ds);
+    // 启动时创建缺失的业务表。IF NOT EXISTS 不会修改已有表结构。
     for (String table : JdbcRecordTable.TABLES) {
       String title = switch (table) {
         case "accounts" -> "账号";
@@ -52,22 +53,24 @@ public class MysqlPersistenceConfiguration {
         case "demo_ticket_orders" -> "沙箱演示订单";
         default -> throw new IllegalArgumentException("Unknown table");
       };
-      String reserved = "预留字段，当前业务写入不使用";
-      String scopeComment = Set.of("invitations", "comments", "changelog", "candidates", "votes").contains(table)
-          ? "关联行程标识，对应 payload.itineraryId" : reserved;
-      String refComment = table.equals("votes") ? "关联候选标识，对应 payload.candidateId" : reserved;
-      String actorComment = table.equals("votes") ? "投票用户名，对应 payload.voter"
-          : table.equals("demo_ticket_orders") ? "订单所属用户名，对应 payload.owner" : reserved;
+      String relations = switch (table) {
+        case "invitations", "comments", "changelog", "candidates" ->
+            "itinerary_id VARCHAR(191) COLLATE utf8mb4_bin COMMENT '行程编号', INDEX ix_itinerary (itinerary_id), ";
+        case "votes" -> "itinerary_id VARCHAR(191) COLLATE utf8mb4_bin COMMENT '行程编号', "
+            + "candidate_id VARCHAR(191) COLLATE utf8mb4_bin COMMENT '候选编号', "
+            + "voter VARCHAR(191) COLLATE utf8mb4_bin COMMENT '投票用户', "
+            + "INDEX ix_itinerary (itinerary_id), UNIQUE KEY uq_vote (candidate_id, voter), ";
+        case "demo_ticket_orders" -> "owner VARCHAR(191) COLLATE utf8mb4_bin COMMENT '订单用户', INDEX ix_owner (owner), ";
+        default -> "";
+      };
+      // 关联列用于按行程、候选或用户查询；投票表额外限制同一人对同一候选的重复投票。
       jdbc.execute("CREATE TABLE IF NOT EXISTS travel_" + table + " ("
           + "id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY COMMENT '"
           + (table.equals("accounts") ? "账号用户名，区分大小写，主键" : title + "标识，主键") + "', "
-          + "scope_id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '" + scopeComment + "', "
-          + "ref_id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '" + refComment + "', "
-          + "actor VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '" + actorComment + "', payload JSON NOT NULL COMMENT '" + title + "完整 JSON，字段结构见对应 Java 领域记录', "
-          + "INDEX ix_scope (scope_id), INDEX ix_actor (actor)"
-          + (table.equals("votes") ? ", UNIQUE KEY uq_vote (ref_id, actor)" : "")
+          + relations + "payload JSON NOT NULL COMMENT '" + title + "数据'"
           + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='" + title + "'");
     }
+    // 导入成功后才写版本标记，避免启动时重复导入。
     jdbc.execute("CREATE TABLE IF NOT EXISTS travel_import_history (version INT PRIMARY KEY COMMENT '一次性 JSON 导入版本；版本 1 表示已成功导入') ENGINE=InnoDB COMMENT='JSON 导入完成记录，不是表结构迁移版本'");
     if (importJson) importJson(jdbc, mapper, directory, new TransactionTemplate(new DataSourceTransactionManager(ds)));
     return jdbc;
@@ -76,6 +79,7 @@ public class MysqlPersistenceConfiguration {
   /** 显式一次性导入；目标必须为空，所有业务表与完成标记在同一事务提交。 */
   void importJson(JdbcTemplate jdbc, ObjectMapper mapper, String directory, TransactionTemplate tx) {
     tx.executeWithoutResult(status -> {
+      // 已完成过导入就跳过；目标业务表有数据时拒绝覆盖。查询数据
       if (!jdbc.queryForList("SELECT version FROM travel_import_history WHERE version = 1").isEmpty()) return;
       for (String table : JdbcRecordTable.TABLES) {
         if (jdbc.queryForObject("SELECT COUNT(*) FROM travel_" + table, Long.class) != 0)
@@ -102,6 +106,7 @@ public class MysqlPersistenceConfiguration {
           throw new IllegalStateException("Cannot read JSON import: " + table);
         }
       }
+      // 全部记录导入成功后，在同一事务中写入完成标记。
       jdbc.update("INSERT INTO travel_import_history (version) VALUES (1)");
     });
   }
@@ -131,11 +136,14 @@ public class MysqlPersistenceConfiguration {
 
   @Bean
   ItineraryStore mysqlItineraries(JdbcTemplate jdbc, ObjectMapper mapper) {
+    // 行程按主键读写，归属和方案保存在 payload 中。
     var rows = new JdbcRecordTable<>(jdbc, mapper, Itinerary.class, "itineraries");
     return new ItineraryStore(mapper, ".") {
       @Override public void init() {}
+      // JDBC 按 id 读取 payload 并还原为 Itinerary。
       @Override public Optional<Itinerary> findById(String id) { return rows.find(id); }
       @Override public List<Itinerary> findAll() { return rows.all(); }
+      // 保存完整行程 JSON，底层通过主键冲突更新已有记录。
       @Override public void save(Itinerary value) { rows.save(value.id(), null, null, null, value); }
       @Override public void delete(String id) { rows.delete("id = ?", id); }
     };
@@ -143,12 +151,13 @@ public class MysqlPersistenceConfiguration {
 
   @Bean
   InvitationStore mysqlInvitations(JdbcTemplate jdbc, ObjectMapper mapper, TransactionTemplate tx) {
+    // itinerary_id 保存行程编号，用于查询某个行程的邀请。
     var rows = new JdbcRecordTable<>(jdbc, mapper, Invitation.class, "invitations");
     return new InvitationStore(mapper, ".") {
       @Override public void init() {}
       @Override public List<Invitation> findAll() { return rows.all(); }
       @Override public Optional<Invitation> findById(String id) { return rows.find(id); }
-      @Override public List<Invitation> findByItinerary(String id) { return rows.query("scope_id = ?", id); }
+      @Override public List<Invitation> findByItinerary(String id) { return rows.query("itinerary_id = ?", id); }
       @Override public Invitation save(Invitation v) { rows.save(v.id(), v.itineraryId(), null, null, v); return v; }
       @Override public void saveAll(List<Invitation> changed) {
         if (changed != null) tx.executeWithoutResult(status -> changed.forEach(this::save));
@@ -158,71 +167,74 @@ public class MysqlPersistenceConfiguration {
 
   @Bean
   DemoTicketOrderStore mysqlOrders(JdbcTemplate jdbc, ObjectMapper mapper) {
+    // owner 保存订单所属用户名，用于查询个人订单。
     var rows = new JdbcRecordTable<>(jdbc, mapper, DemoTicketOrder.class, "demo_ticket_orders");
     return new DemoTicketOrderStore(mapper, ".") {
       @Override public void init() {}
       @Override public Optional<DemoTicketOrder> find(String id) { return rows.find(id); }
-      @Override public List<DemoTicketOrder> findByOwner(String owner) { return rows.query("actor = ?", owner); }
+      @Override public List<DemoTicketOrder> findByOwner(String owner) { return rows.query("owner = ?", owner); }
       @Override public void save(DemoTicketOrder v) { rows.save(v.id(), null, null, v.owner(), v); }
     };
   }
 
   @Bean
   CollaborationStore mysqlCollaboration(JdbcTemplate jdbc, ObjectMapper mapper, TransactionTemplate tx) {
+    // 留言和修改记录按 itinerary_id 查询或清理。
     var comments = new JdbcRecordTable<>(jdbc, mapper, Comment.class, "comments");
     var changes = new JdbcRecordTable<>(jdbc, mapper, ChangeEntry.class, "changelog");
     Comparator<ChangeEntry> order = Comparator.comparing(ChangeEntry::at).thenComparingLong(ChangeEntry::version);
     return new CollaborationStore(mapper, ".") {
       @Override public void init() {}
       @Override public List<Comment> findComments(String id) {
-        return comments.query("scope_id = ?", id).stream().sorted(Comparator.comparing(Comment::createdAt)).toList();
+        return comments.query("itinerary_id = ?", id).stream().sorted(Comparator.comparing(Comment::createdAt)).toList();
       }
       @Override public Comment addComment(Comment v) { comments.insert(v.id(), v.itineraryId(), null, null, v); return v; }
       @Override public List<ChangeEntry> findChanges(String id, int limit) {
-        return changes.query("scope_id = ?", id).stream().sorted(order.reversed()).limit(limit <= 0 ? 50 : limit).toList();
+        return changes.query("itinerary_id = ?", id).stream().sorted(order.reversed()).limit(limit <= 0 ? 50 : limit).toList();
       }
       @Override public synchronized void addChange(ChangeEntry v) {
         tx.executeWithoutResult(status -> {
           changes.insert(v.id(), v.itineraryId(), null, null, v);
-          var all = changes.query("scope_id = ?", v.itineraryId()).stream().sorted(order).toList();
+          var all = changes.query("itinerary_id = ?", v.itineraryId()).stream().sorted(order).toList();
           all.stream().limit(Math.max(0, all.size() - MAX_CHANGES_PER_ITINERARY)).forEach(c -> changes.delete("id = ?", c.id()));
         });
       }
       @Override public void purge(String id) {
-        tx.executeWithoutResult(status -> { comments.delete("scope_id = ?", id); changes.delete("scope_id = ?", id); });
+        tx.executeWithoutResult(status -> { comments.delete("itinerary_id = ?", id); changes.delete("itinerary_id = ?", id); });
       }
     };
   }
 
   @Bean
   DecisionStore mysqlDecisions(JdbcTemplate jdbc, ObjectMapper mapper, TransactionTemplate tx) {
+    // 候选和选票通过 itinerary_id 关联行程，选票的 candidate_id 指向候选。
     var candidates = new JdbcRecordTable<>(jdbc, mapper, Candidate.class, "candidates");
     var votes = new JdbcRecordTable<>(jdbc, mapper, Vote.class, "votes");
     return new DecisionStore(mapper, ".") {
       @Override public void init() {}
       @Override public List<Candidate> findCandidates(String id) {
-        return candidates.query("scope_id = ?", id).stream().sorted(Comparator.comparing(Candidate::createdAt)).toList();
+        return candidates.query("itinerary_id = ?", id).stream().sorted(Comparator.comparing(Candidate::createdAt)).toList();
       }
       @Override public Optional<Candidate> findCandidate(String id, String candidate) {
-        return candidates.query("scope_id = ? AND id = ?", id, candidate).stream().findFirst();
+        return candidates.query("itinerary_id = ? AND id = ?", id, candidate).stream().findFirst();
       }
       @Override public Candidate addCandidate(Candidate v) { candidates.insert(v.id(), v.itineraryId(), null, null, v); return v; }
       @Override public void deleteCandidate(String id, String candidate) {
-        tx.executeWithoutResult(status -> { candidates.delete("scope_id = ? AND id = ?", id, candidate); votes.delete("scope_id = ? AND ref_id = ?", id, candidate); });
+        tx.executeWithoutResult(status -> { candidates.delete("itinerary_id = ? AND id = ?", id, candidate); votes.delete("itinerary_id = ? AND candidate_id = ?", id, candidate); });
       }
       @Override public List<Vote> findVotes(String id) {
-        return votes.query("scope_id = ?", id).stream().sorted(Comparator.comparing(Vote::votedAt)).toList();
+        return votes.query("itinerary_id = ?", id).stream().sorted(Comparator.comparing(Vote::votedAt)).toList();
       }
       @Override public List<Vote> findVotes(String id, String candidate) {
-        return votes.query("scope_id = ? AND ref_id = ?", id, candidate).stream().sorted(Comparator.comparing(Vote::votedAt)).toList();
+        return votes.query("itinerary_id = ? AND candidate_id = ?", id, candidate).stream().sorted(Comparator.comparing(Vote::votedAt)).toList();
       }
       @Override public Optional<Vote> findVote(String candidate, String voter) {
-        return votes.query("ref_id = ? AND actor = ?", candidate, voter).stream().findFirst();
+        return votes.query("candidate_id = ? AND voter = ?", candidate, voter).stream().findFirst();
       }
       @Override public Vote saveVote(Vote v) { votes.save(v.id(), v.itineraryId(), v.candidateId(), v.voter(), v); return v; }
-      @Override public boolean removeVote(String candidate, String voter) { return votes.delete("ref_id = ? AND actor = ?", candidate, voter) > 0; }
+      @Override public boolean removeVote(String candidate, String voter) { return votes.delete("candidate_id = ? AND voter = ?", candidate, voter) > 0; }
       @Override public void purge(String id) {
-        tx.executeWithoutResult(status -> { candidates.delete("scope_id = ?", id); votes.delete("scope_id = ?", id); });
+        tx.executeWithoutResult(status -> { candidates.delete("itinerary_id = ?", id); votes.delete("itinerary_id = ?", id); });
       }
     };
   }

@@ -34,9 +34,14 @@ class MysqlPersistenceTest {
     jdbc = new JdbcTemplate(ds);
     tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
     for (String table : JdbcRecordTable.TABLES) {
-      jdbc.execute("CREATE TABLE travel_" + table + " (id VARCHAR(191) PRIMARY KEY, scope_id VARCHAR(191), "
-          + "ref_id VARCHAR(191), actor VARCHAR(191), payload LONGTEXT NOT NULL"
-          + (table.equals("votes") ? ", UNIQUE(ref_id, actor)" : "") + ")");
+      String columns = switch (table) {
+        case "accounts", "itineraries" -> "";
+        case "demo_ticket_orders" -> ", owner VARCHAR(191)";
+        case "votes" -> ", itinerary_id VARCHAR(191), candidate_id VARCHAR(191), voter VARCHAR(191), UNIQUE(candidate_id, voter)";
+        default -> ", itinerary_id VARCHAR(191)";
+      };
+      jdbc.execute("CREATE TABLE travel_" + table
+          + " (id VARCHAR(191) PRIMARY KEY, payload LONGTEXT NOT NULL" + columns + ")");
     }
     jdbc.execute("CREATE TABLE travel_import_history (version INT PRIMARY KEY)");
   }

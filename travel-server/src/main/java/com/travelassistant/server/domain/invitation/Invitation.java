@@ -34,7 +34,12 @@ public record Invitation(
 
   public static Invitation create(String itineraryId, String inviter, String invitee,
       Set<Section> editSections) {
-    return new Invitation(UUID.randomUUID().toString(), itineraryId, inviter, invitee.trim(),
+    return create(UUID.randomUUID().toString(), itineraryId, inviter, invitee, editSections);
+  }
+
+  public static Invitation create(String id, String itineraryId, String inviter, String invitee,
+      Set<Section> editSections) {
+    return new Invitation(id, itineraryId, inviter, invitee.trim(),
         editSections, InvitationStatus.PENDING, Instant.now(), null);
   }
 

@@ -42,7 +42,12 @@ public record ChangeEntry(
    */
   public static ChangeEntry of(String itineraryId, String actor, String section, String summary,
       long version, Instant at) {
-    return new ChangeEntry(UUID.randomUUID().toString(), itineraryId, actor, at,
+    return of(UUID.randomUUID().toString(), itineraryId, actor, section, summary, version, at);
+  }
+
+  public static ChangeEntry of(String id, String itineraryId, String actor, String section,
+      String summary, long version, Instant at) {
+    return new ChangeEntry(id, itineraryId, actor, at,
         section, summary, version);
   }
 }

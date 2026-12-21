@@ -50,9 +50,13 @@ public record Itinerary(
   }
 
   public static Itinerary create(String owner, String title, Plan plan) {
+    return create(UUID.randomUUID().toString(), owner, title, plan);
+  }
+
+  public static Itinerary create(String id, String owner, String title, Plan plan) {
     Instant now = Instant.now();
     return new Itinerary(
-        UUID.randomUUID().toString(), owner, title, 1L, now, now,
+        id, owner, title, 1L, now, now,
         List.of(), plan == null ? Plan.empty() : plan,
         List.of(), List.of(), List.of(), List.of(), false, null);
   }
@@ -72,6 +76,7 @@ public record Itinerary(
   }
 
   public Itinerary withPlan(Plan plan) {
+    // 替换方案并递增版本，其他板块沿用原值。
     return copy(version + 1, plan, null, null, null, null, null);
   }
 

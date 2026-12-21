@@ -61,6 +61,7 @@ public class TicketService {
 
     Instant now = Instant.now();
 
+    // 优先按景点编号查官方入口，找不到再按名称和城市匹配。
     if (id != null) {
       Optional<TicketChannel> byId = channels.findByAttractionId(id);
       if (byId.isPresent()) {

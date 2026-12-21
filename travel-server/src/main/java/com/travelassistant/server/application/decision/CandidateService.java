@@ -10,6 +10,7 @@ import com.travelassistant.server.domain.decision.VoteChoice;
 import com.travelassistant.server.domain.decision.VoteTally;
 import com.travelassistant.server.domain.itinerary.Itinerary;
 import com.travelassistant.server.infrastructure.persistence.DecisionStore;
+import com.travelassistant.server.infrastructure.persistence.RecordIds;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +30,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class CandidateService {
+  private RecordIds ids = () -> java.util.UUID.randomUUID().toString();
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRecordIds(RecordIds ids) { this.ids = ids; }
 
   /** 查重写锁分片数：固定长度，避免按 id 建锁导致 Map 无限增长（与 ItineraryService 一致）。 */
   private static final int LOCK_STRIPES = 64;
@@ -66,6 +71,7 @@ public class CandidateService {
     }
     CandidateKind actualKind = kind == null ? CandidateKind.ATTRACTION : kind;
     String key = trimmedName.toLowerCase(Locale.ROOT);
+    // 在同一行程锁内查重并插入候选，避免并发提交重复名称。
     return inCandidateLock(itineraryId, () -> {
       for (Candidate existing : store.findCandidates(itineraryId)) {
         if (existing.kind() == actualKind
@@ -73,7 +79,7 @@ public class CandidateService {
           throw new InvalidCandidateException("候选列表里已有「" + existing.name() + "」");
         }
       }
-      Candidate candidate = Candidate.create(itineraryId, actualKind, trimmedName,
+      Candidate candidate = Candidate.create(ids.next(), itineraryId, actualKind, trimmedName,
           blankToNull(city), blankToNull(attractionId), trimmedNote, user);
       return store.addCandidate(candidate);
     });
@@ -105,11 +111,12 @@ public class CandidateService {
       throw new InvalidCandidateException("请选择投票选项：SUPPORT / OPPOSE / ABSTAIN");
     }
 
+    // 已投过票就更新原记录，否则新增；看板根据当前票数重新计算。
     Optional<Vote> existing = store.findVote(candidateId, user);
     if (existing.isPresent()) {
       store.saveVote(existing.get().withChoice(choice));
     } else {
-      store.saveVote(Vote.create(itineraryId, candidateId, user, choice));
+      store.saveVote(Vote.create(ids.next(), itineraryId, candidateId, user, choice));
     }
     return board(itinerary);
   }

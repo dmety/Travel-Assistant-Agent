@@ -75,6 +75,7 @@ public class ExportService {
 
   /** 导出文本摘要。 */
   public String toText(String itineraryId, String user) {
+    // 先校验行程查看权，再汇总预算、体检和候选投票生成文本。
     Itinerary itinerary = itineraries.get(itineraryId, user);
     BudgetSummary summary = budgets.summarize(itineraryId, user);
     BudgetAnalysis analysis = budgets.analyze(itineraryId, user, null);

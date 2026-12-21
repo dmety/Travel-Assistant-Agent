@@ -65,6 +65,7 @@ public class AgentOrchestrator {
   }
 
   public DispatchOutcome dispatch(DispatchRequest request) {
+    // 意图必须在契约允许的能力列表中，才进入 Provider 路由。
     String intent = request == null ? null : request.intent();
     if (intent == null || !rules.enums("capability").contains(intent)) {
       throw new IllegalArgumentException("不支持的 intent：" + intent);
@@ -74,6 +75,7 @@ public class AgentOrchestrator {
 
     List<String> notices = new ArrayList<>();
     List<String> unknown = new ArrayList<>();
+    // 从请求构建事实锚点，同时记录缺失字段和提示。
     List<Fact> inputFacts = anchors.build(intent, context, notices, unknown);
 
     long timeoutMs = rules.limitBound("timeoutMs", "default");
@@ -82,6 +84,7 @@ public class AgentOrchestrator {
         context, inputFacts, hints, deadline);
     RunBudget budget = new RunBudget(deadline, maxModelCalls, maxToolCalls);
 
+    // 按主用、备用顺序尝试；异常、拒绝和校验失败都会切换下一项。
     List<String> chain = chain(intent);
     List<DispatchOutcome.Attempt> attempts = new ArrayList<>();
     for (String providerId : chain) {

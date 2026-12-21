@@ -66,6 +66,7 @@ public class LocationService {
 
   /** 以地点名规划一个驾车路段，并查询终点附近停车 POI。 */
   public DrivingSegmentResult drive(String origin, String destination, String city) {
+    // 地点名先转坐标，再请求驾车路线和终点附近停车场。
     String from = origin == null ? "" : origin.strip();
     String to = destination == null ? "" : destination.strip();
     String fromCoordinates = amap.geocode(from, city);

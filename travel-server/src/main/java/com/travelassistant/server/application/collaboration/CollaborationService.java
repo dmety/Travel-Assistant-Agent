@@ -4,6 +4,7 @@ import com.travelassistant.server.application.itinerary.ItineraryService;
 import com.travelassistant.server.domain.collaboration.ChangeEntry;
 import com.travelassistant.server.domain.collaboration.Comment;
 import com.travelassistant.server.infrastructure.persistence.CollaborationStore;
+import com.travelassistant.server.infrastructure.persistence.RecordIds;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -16,6 +17,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class CollaborationService {
+  private RecordIds ids = () -> java.util.UUID.randomUUID().toString();
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRecordIds(RecordIds ids) { this.ids = ids; }
 
   private final ItineraryService itineraries;
   private final CollaborationStore store;
@@ -36,7 +41,8 @@ public class CollaborationService {
       throw new InvalidCommentException(
           "留言内容不能超过 " + Comment.MAX_LENGTH + " 字，当前 " + text.length() + " 字");
     }
-    return store.addComment(Comment.create(itineraryId, user, text));
+    // 留言单独保存，不递增行程版本。
+    return store.addComment(Comment.create(ids.next(), itineraryId, user, text));
   }
 
   public List<Comment> comments(String itineraryId, String user) {

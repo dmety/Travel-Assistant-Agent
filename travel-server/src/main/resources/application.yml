@@ -19,7 +19,7 @@ server:
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/travel_assistant?characterEncoding=UTF-8}
-    # 由进程环境变量或启动脚本读取的本地 .env 注入，不提交真实凭据。
+    # 数据库凭据由进程环境变量提供，启动脚本可从本地 .env 加载。
     username: ${SPRING_DATASOURCE_USERNAME:}
     password: ${SPRING_DATASOURCE_PASSWORD:}
     hikari:

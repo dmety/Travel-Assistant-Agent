@@ -22,6 +22,7 @@ public class BudgetService {
   }
 
   public BudgetSummary summarize(String itineraryId, String user) {
+    // get 会检查查看权限，计算结果只在本次请求中生成。
     return BudgetCalculator.summarize(itineraries.get(itineraryId, user));
   }
 

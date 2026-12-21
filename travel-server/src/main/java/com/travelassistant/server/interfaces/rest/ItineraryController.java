@@ -110,6 +110,7 @@ public class ItineraryController {
   @PutMapping("/{id}/plan")
   public ResponseEntity<Itinerary> updatePlan(@AuthenticationPrincipal UserDetails user,
       @PathVariable String id, @RequestParam long version, @RequestBody Plan plan) {
+    // 用户名来自登录会话，version 由客户端提交，用于检测过期修改。
     return ResponseEntity.ok(service.updatePlan(id, me(user), plan, version));
   }
 

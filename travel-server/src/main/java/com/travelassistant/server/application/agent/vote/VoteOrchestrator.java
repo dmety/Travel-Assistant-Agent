@@ -227,6 +227,7 @@ public class VoteOrchestrator {
       }
     }
 
+    // 交给计票器校验选票和事实引用，再按规则汇总推荐结果。
     List<String> planIds = plans.stream()
         .map(p -> String.valueOf(p.get(JudgeProviderConfiguration.PLAN_ID))).toList();
     PlanVoteTally.VoteOutcome outcome = PlanVoteTally.tally(batches, planIds,

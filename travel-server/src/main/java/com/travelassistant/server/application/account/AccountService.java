@@ -21,9 +21,11 @@ public class AccountService {
 
   public Account register(String username, String rawPassword) {
     validate(username, rawPassword);
+    // 先检查用户名是否存在，再由 createIfAbsent 处理并发注册时的主键冲突。
     if (store.exists(username)) {
       throw new DuplicateAccountException(username);
     }
+    // 只保存编码后的密码，原始密码不写入账号表。
     String passwordHash = passwordEncoder.encode(rawPassword);
     Account account = new Account(username, passwordHash, List.of("ROLE_USER"));
     if (!store.createIfAbsent(account)) {

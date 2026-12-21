@@ -39,7 +39,12 @@ public record Candidate(
 
   public static Candidate create(String itineraryId, CandidateKind kind, String name, String city,
       String attractionId, String note, String proposedBy) {
-    return new Candidate(UUID.randomUUID().toString(), itineraryId, kind, name, city,
+    return create(UUID.randomUUID().toString(), itineraryId, kind, name, city, attractionId, note, proposedBy);
+  }
+
+  public static Candidate create(String id, String itineraryId, CandidateKind kind, String name, String city,
+      String attractionId, String note, String proposedBy) {
+    return new Candidate(id, itineraryId, kind, name, city,
         attractionId, note, proposedBy, Instant.now());
   }
 }

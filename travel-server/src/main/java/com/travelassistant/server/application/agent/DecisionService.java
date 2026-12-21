@@ -72,6 +72,7 @@ public class DecisionService {
         || request.includeWeather();
 
     CandidateBoard board = candidates.boardOf(itinerary);
+    // 决策建议汇总已有投票、预算和行程检查，按需补充天气信息。
     BudgetAnalysis budget = budgets.analyze(itineraryId, user, travelers);
     ItineraryChecks checks = budgets.check(itineraryId, user);
 
