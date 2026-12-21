@@ -2,6 +2,7 @@
 import FloatingMascot from "../../components/FloatingMascot.vue";
 import { ref, onMounted } from 'vue';
 import { useTheme } from '../../composables/useTheme.js';
+import { http } from '../../services/http.js';
 const { mode, dark, cycle } = useTheme();
 const profile = ref(null);
 const notify = ref(true);
@@ -11,10 +12,10 @@ function toggleNotify() {
   try { localStorage.setItem('travel.notify', notify.value ? 'on' : 'off'); } catch {}
 }
 onMounted(async () => {
-  try { const r = await fetch('/api/account/me', { credentials: 'same-origin' }); if (r.ok) profile.value = await r.json(); } catch {}
+  try { const r = await http.get('/api/account/me'); if (r.status === 200) profile.value = r.data; } catch {}
 });
 async function logout() {
-  try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); }
+  try { await http.post('/api/logout'); }
   finally { location.replace('/'); }
 }
 function security() { alert('账号安全：登录限流已启用（8 次/分）。完整的密码与登录设备管理即将上线。'); }

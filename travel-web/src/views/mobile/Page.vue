@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue';
 import { useTheme } from '../../composables/useTheme.js';
-import { request } from '../../services/http.js';
+import { http, request } from '../../services/http.js';
 const { mode, dark, cycle } = useTheme();
 const panel = ref('pLogin'), main = ref('pTrips'), profile = ref(null), trips = ref([]), messages = ref([]);
 const username = ref(''), password = ref(''), host = ref(''), error = ref(''), busy = ref(false);
@@ -37,14 +37,13 @@ async function login() {
   if (!username.value.trim() || !password.value || busy.value) { error.value = '请输入用户名和密码'; return; }
   busy.value = true; error.value = '';
   try {
-    const r = await fetch('/api/login', { method:'POST', credentials:'same-origin',
-      headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({ username:username.value.trim(), password:password.value }) });
-    if (!r.ok) throw Error('用户名或密码错误');
+    const r = await http.post('/api/login', new URLSearchParams({ username:username.value.trim(), password:password.value }));
+    if (r.status >= 300) throw Error('用户名或密码错误');
     password.value = ''; profile.value = await request('/api/account/me'); show('pTrips');
   } catch (e) { error.value = e.message; } finally { busy.value = false; }
 }
 async function logout() {
-  try { await fetch('/api/logout', {method:'POST', credentials:'same-origin'}); }
+  try { await http.post('/api/logout'); }
   finally { profile.value = null; trips.value = []; messages.value = []; chat.value = []; panel.value = 'pLogin'; }
 }
 async function sendChat() {
@@ -65,7 +64,7 @@ function days(t) {
 }
 function back() { show(main.value); }
 onMounted(async () => {
-  try { const r = await fetch('/api/account/me', { credentials:'same-origin' }); if (r.ok) { profile.value = await r.json(); if (profile.value?.username) show('pTrips'); } } catch {}
+  try { const r = await http.get('/api/account/me'); if (r.status === 200) { profile.value = r.data; if (profile.value?.username) show('pTrips'); } } catch {}
 });
 </script>
 <template>

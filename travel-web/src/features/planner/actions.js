@@ -1,4 +1,4 @@
-import { request } from '../../services/http.js';
+import { http, request } from '../../services/http.js';
 import { plannerUi as ui, notify, navigate } from '../../stores/planner.js';
 const post=(path,body)=>request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 let state={}, history=[], lastText='', saveKey='';
@@ -101,9 +101,9 @@ export async function exportPdf(id,title) {
   const target=id || ui.savedId; if (!target && !draftText) return;
   try {
     const text=draftText || await request('/api/itineraries/' + encodeURIComponent(target) + '/export');
-    const r=await fetch('/api/guides/pdf',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title || '旅行攻略',text})});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    download(await r.blob(),'旅行攻略.pdf'); notify('PDF 已生成');
+    const r=await http.post('/api/guides/pdf', {title:title || '旅行攻略',text}, {responseType:'blob'});
+    if (r.status >= 300) throw new Error('HTTP ' + r.status);
+    download(r.data,'旅行攻略.pdf'); notify('PDF 已生成');
   } catch(e) { notify('PDF 生成失败：' + e.message); }
 }
 export async function initPlanner() {

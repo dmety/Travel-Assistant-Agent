@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { useTheme } from '../../composables/useTheme.js';
+import { http } from '../../services/http.js';
 const { cycle } = useTheme();
 const token = ref(''), unlocked = ref(false), hint = ref(''), view = ref('admission'), data = ref({});
 const usage = ref(null), audit = ref(null), report = ref(null), busy = ref(false);
@@ -13,10 +14,9 @@ const kpis = computed(() => [['已激活','ACTIVE'],['探测中','PROBING'],['�
 const labels = { ACTIVE:'运行中', PROBING:'探测中', SHADOW:'影子', SUSPENDED:'已挂起', REJECTED:'已拒绝', VALIDATING:'校验中', DEPRECATED:'已弃用' };
 function intents(id) { return routes.value.filter(r => r.primary === id).map(r => r.intent).join('、') || '—'; }
 async function api(path, method = 'GET', key = token.value) {
-  const r = await fetch(path, { method, headers: key ? {'X-Admin-Token':key} : {} });
-  const json = await r.json().catch(() => null);
-  if (!r.ok) throw Object.assign(Error('HTTP ' + r.status), { response:json });
-  return json;
+  const r = await http.request({ url: path, method, headers: key ? {'X-Admin-Token':key} : {} });
+  if (r.status >= 300) throw Object.assign(Error('HTTP ' + r.status), { response:r.data });
+  return r.data;
 }
 async function unlock(key = token.value, silent = false) {
   busy.value = true; hint.value = '';

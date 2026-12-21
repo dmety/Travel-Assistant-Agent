@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue';
 import { useTheme } from '../../composables/useTheme.js';
+import { http } from '../../services/http.js';
 const { dark, cycle } = useTheme();
 const tab = ref(new URLSearchParams(location.search).get('mode') === 'register' ? 'register' : 'login');
 const login = ref({ username: '', password: '' });
@@ -32,11 +33,8 @@ function switchTab(value) {
 }
 function show(text, type) { message.value = text; kind.value = type; }
 async function signIn(credentials) {
-  const r = await fetch('/api/login', { method: 'POST', credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(credentials) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || data.message || '用户名或密码错误');
+  const r = await http.post('/api/login', new URLSearchParams(credentials));
+  if (r.status >= 300) throw new Error(r.data?.error || r.data?.message || '用户名或密码错误');
 }
 async function submit(which) {
   if (busy.value) return;
@@ -50,10 +48,8 @@ async function submit(which) {
   busy.value = true; message.value = '';
   try {
     if (which === 'register') {
-      const r = await fetch('/api/account/register', { method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials) });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || data.message || '注册失败');
+      const r = await http.post('/api/account/register', credentials);
+      if (r.status >= 300) throw new Error(r.data?.error || r.data?.message || '注册失败');
     }
     try { await signIn(credentials); }
     catch (e) {
@@ -71,8 +67,8 @@ async function submit(which) {
 async function nodMascot() { nod.value = false; await nextTick(); nod.value = true; }
 onMounted(async () => {
   try {
-    const r = await fetch('/api/account/me', { credentials: 'same-origin' });
-    if (r.ok && (await r.json()).username && !new URLSearchParams(location.search).get('stay')) location.replace(nextPath());
+    const r = await http.get('/api/account/me');
+    if (r.status === 200 && r.data?.username && !new URLSearchParams(location.search).get('stay')) location.replace(nextPath());
   } catch {}
 });
 </script>

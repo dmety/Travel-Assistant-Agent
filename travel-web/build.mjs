@@ -9,14 +9,16 @@ import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const cache = process.env.TRAVEL_WEB_TOOLCHAIN || resolve(process.env.LOCALAPPDATA || resolve(homedir(), '.cache'), 'travel-assistant-web');
+const hash = createHash('sha256').update(readFileSync(resolve(root, 'package-lock.json'))).digest('hex');
+const cacheRoot = process.env.TRAVEL_WEB_TOOLCHAIN || resolve(process.env.LOCALAPPDATA || resolve(homedir(), '.cache'), 'travel-assistant-web');
+// 不同依赖版本使用独立目录，避免 Windows 上运行中的进程锁住原生模块。
+const cache = resolve(cacheRoot, hash);
 mkdirSync(cache, { recursive: true });
 for (const file of ['package.json', 'package-lock.json']) {
   copyFileSync(resolve(root, file), resolve(cache, file));
 }
 const require = createRequire(resolve(cache, 'package.json'));
 const stamp = resolve(cache, '.travel-web-lock');
-const hash = createHash('sha256').update(readFileSync(resolve(root, 'package-lock.json'))).digest('hex');
 if (!existsSync(resolve(cache, 'node_modules/vite/package.json')) ||
     !existsSync(stamp) || readFileSync(stamp, 'utf8') !== hash) {
   const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--prefix', cache], { stdio: 'inherit', shell: process.platform === 'win32' });
@@ -44,6 +46,7 @@ const config = {
   plugins: [vue({ template: { transformAssetUrls: false } })],
   resolve: { alias: {
     vue: require.resolve('vue/dist/vue.runtime.esm-bundler.js'),
+    axios: resolve(dirname(require.resolve('axios/package.json')), 'dist/esm/axios.js'),
     'vue-router': resolve(dirname(require.resolve('vue-router/package.json')), 'dist/vue-router.mjs')
   } },
   define: { __VUE_OPTIONS_API__: false, __VUE_PROD_DEVTOOLS__: false, __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false },

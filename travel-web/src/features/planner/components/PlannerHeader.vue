@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { plannerUi, navigate } from '../../../stores/planner.js';
 import { exportText, exportPdf } from '../actions.js';
 import { useTheme } from '../../../composables/useTheme.js';
+import { http } from '../../../services/http.js';
 const { mode, dark, cycle } = useTheme();
 const modes = {auto:'跟随系统',light:'浅色',dark:'深色'};
 const tabs = [['plan','规划','map'],['ticket','票务','ticket'],['trips','行程','list'],['collab','协作','collab'],['kb','知识库','search'],['food','美食','bowl']];
@@ -10,7 +11,7 @@ const themeLabel = computed(() => '外观：' + modes[mode.value]);
 
 function windowExport(pdf) { if (pdf) exportPdf(); else exportText(); }
 function logout() {
-  fetch('/api/logout',{method:'POST',credentials:'same-origin'}).catch(() => {}).finally(() => {
+  http.post('/api/logout').catch(() => {}).finally(() => {
     try { sessionStorage.clear(); } catch {}
     location.replace('/');
   });
