@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/chat_message.dart';
 import '../models/plan_view.dart';
@@ -57,7 +57,7 @@ class _TripsScreenState extends State<TripsScreen> {
   String _title(_TripEntry e) {
     final city = e.plan.candidates.isNotEmpty ? e.plan.candidates.first.city : '';
     final days = e.plan.filledDays;
-    if (city.isNotEmpty) return days > 0 ? '$city${days}日行程' : '$city行程';
+    if (city.isNotEmpty) return days > 0 ? '$city$days日行程' : '$city行程';
     return e.session.title.isNotEmpty ? e.session.title : '未命名行程';
   }
 
@@ -106,7 +106,7 @@ class _TripsScreenState extends State<TripsScreen> {
               : ListView.separated(
                   padding: const EdgeInsets.all(T.sp4),
                   itemCount: _trips.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: T.sp3),
+                  separatorBuilder: (_, _) => const SizedBox(height: T.sp3),
                   itemBuilder: (_, i) {
                     final e = _trips[i];
                     return _TripCard(

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/client.dart';
 import '../theme/tokens.dart';
@@ -84,12 +84,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Container(
             padding: const EdgeInsets.all(T.sp1),
             decoration: T.cardDeco(),
-            child: Column(
-              children: [
-                _themeTile('跟随系统', ThemeMode.system),
-                _themeTile('浅色', ThemeMode.light),
-                _themeTile('深色', ThemeMode.dark),
-              ],
+            child: RadioGroup<ThemeMode>(
+              groupValue: widget.themeMode,
+              onChanged: (v) {
+                if (v != null) widget.onThemeChanged(v);
+              },
+              child: Column(
+                children: [
+                  _themeTile('跟随系统', ThemeMode.system),
+                  _themeTile('浅色', ThemeMode.light),
+                  _themeTile('深色', ThemeMode.dark),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: T.sp4),
@@ -159,10 +165,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _themeTile(String label, ThemeMode mode) {
     return RadioListTile<ThemeMode>(
       value: mode,
-      groupValue: widget.themeMode,
-      onChanged: (v) {
-        if (v != null) widget.onThemeChanged(v);
-      },
       title: Text(label, style: T.tSm),
       activeColor: T.primary,
       dense: true,

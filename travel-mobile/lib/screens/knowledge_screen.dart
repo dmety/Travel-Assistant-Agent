@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/client.dart';
 import '../theme/tokens.dart';
@@ -152,7 +152,7 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(T.sp4, 0, T.sp4, T.sp4),
       itemCount: _rows.length,
-      separatorBuilder: (_, __) => const Divider(height: 1, color: T.line),
+      separatorBuilder: (_, _) => const Divider(height: 1, color: T.line),
       itemBuilder: (context, i) {
         final m = _rows[i] is Map
             ? Map<String, dynamic>.from(_rows[i] as Map)

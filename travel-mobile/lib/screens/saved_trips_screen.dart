@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/client.dart';
 import '../theme/tokens.dart';
@@ -107,7 +107,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
           return ListView.separated(
             padding: const EdgeInsets.all(T.sp4),
             itemCount: rows.length,
-            separatorBuilder: (_, __) => const SizedBox(height: T.sp2),
+            separatorBuilder: (_, _) => const SizedBox(height: T.sp2),
             itemBuilder: (context, i) {
               final m = _map(rows[i]);
               final id = (m['id'] ?? '').toString();

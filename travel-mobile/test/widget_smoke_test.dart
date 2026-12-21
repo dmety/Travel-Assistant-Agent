@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:travel_mobile/models/chat_message.dart';
 import 'package:travel_mobile/models/plan_view.dart';
@@ -189,12 +189,12 @@ void main() {
       children: [
         MessageBubble(
           message: user,
-          onQaSubmit: (_, __) {},
+          onQaSubmit: (_, _) {},
           onQaSkip: () {},
         ),
         MessageBubble(
           message: assistant,
-          onQaSubmit: (_, __) {},
+          onQaSubmit: (_, _) {},
           onQaSkip: () {},
         ),
       ],

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_baidu_mapapi_base/flutter_baidu_mapapi_base.dart';
 import 'package:flutter_baidu_mapapi_map/flutter_baidu_mapapi_map.dart';
 
@@ -166,8 +166,9 @@ class _RealMapState extends State<_RealMap> {
     // ignore: deprecated_member_use
     c.addMarkers(
       _resolved
-          .map((r) => BMFMarker(
+          .map((r) => BMFMarker.iconData(
                 position: BMFCoordinate(r.lat, r.lon),
+                iconData: null,
                 title: r.title,
               ))
           .toList(),

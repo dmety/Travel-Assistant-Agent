@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 设计令牌：唯一来源是 Web 端 `design/tokens.css`（松绿 + 赤陶 + 暖纸）。
 ///
