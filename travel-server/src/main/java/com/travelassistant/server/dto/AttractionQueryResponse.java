@@ -13,18 +13,14 @@ import java.util.List;
  * @param items 结果列表
  */
 public record AttractionQueryResponse(
-    int matched,
-    int returned,
-    int limit,
-    String message,
-    List<AttractionView> items) {
+        int matched, int returned, int limit, String message, List<AttractionView> items) {
 
-  public static AttractionQueryResponse from(AttractionQueryResult result) {
-    return new AttractionQueryResponse(
-        result.matched(),
-        result.returned(),
-        result.limit(),
-        result.message(),
-        result.items().stream().map(AttractionView::from).toList());
-  }
+    public static AttractionQueryResponse from(AttractionQueryResult result) {
+        return new AttractionQueryResponse(
+                result.matched(),
+                result.returned(),
+                result.limit(),
+                result.message(),
+                result.items().stream().map(AttractionView::from).toList());
+    }
 }

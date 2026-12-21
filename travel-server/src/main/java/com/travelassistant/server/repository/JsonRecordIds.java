@@ -15,33 +15,39 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "travel.persistence", havingValue = "json", matchIfMissing = true)
 public class JsonRecordIds implements RecordIds {
-  private final Path file;
+    private final Path file;
 
-  public JsonRecordIds(@Value("${travel.data-directory}") String directory) {
-    file = Path.of(directory).resolve("record-id-counter");
-  }
-
-  @Override
-  public synchronized String next() {
-    try {
-      Files.createDirectories(file.getParent());
-      try (var channel = FileChannel.open(file, StandardOpenOption.CREATE,
-          StandardOpenOption.READ, StandardOpenOption.WRITE);
-          var lock = channel.lock()) {
-        var buffer = ByteBuffer.allocate(32);
-        channel.read(buffer);
-        buffer.flip();
-        String stored = StandardCharsets.UTF_8.decode(buffer).toString().strip();
-        long next = Math.incrementExact(stored.isEmpty() ? 0 : Long.parseLong(stored));
-        channel.position(0);
-        var bytes = StandardCharsets.UTF_8.encode(Long.toString(next));
-        while (bytes.hasRemaining()) channel.write(bytes);
-        channel.truncate(channel.position());
-        channel.force(true);
-        return Long.toString(next);
-      }
-    } catch (IOException e) {
-      throw new IllegalStateException("无法分配业务编号", e);
+    public JsonRecordIds(@Value("${travel.data-directory}") String directory) {
+        file = Path.of(directory).resolve("record-id-counter");
     }
-  }
+
+    @Override
+    public synchronized String next() {
+        try {
+            Files.createDirectories(file.getParent());
+            try (var channel =
+                            FileChannel.open(
+                                    file,
+                                    StandardOpenOption.CREATE,
+                                    StandardOpenOption.READ,
+                                    StandardOpenOption.WRITE);
+                    var lock = channel.lock()) {
+                var buffer = ByteBuffer.allocate(32);
+                channel.read(buffer);
+                buffer.flip();
+                String stored = StandardCharsets.UTF_8.decode(buffer).toString().strip();
+                long next = Math.incrementExact(stored.isEmpty() ? 0 : Long.parseLong(stored));
+                channel.position(0);
+                var bytes = StandardCharsets.UTF_8.encode(Long.toString(next));
+                while (bytes.hasRemaining()) {
+                    channel.write(bytes);
+                }
+                channel.truncate(channel.position());
+                channel.force(true);
+                return Long.toString(next);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("无法分配业务编号", e);
+        }
+    }
 }

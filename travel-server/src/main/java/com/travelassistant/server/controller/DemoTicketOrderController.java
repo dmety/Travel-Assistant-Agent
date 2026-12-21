@@ -1,7 +1,7 @@
 package com.travelassistant.server.controller;
 
-import com.travelassistant.server.service.purchase.DemoTicketOrderService;
 import com.travelassistant.server.domain.ticket.DemoTicketOrder;
+import com.travelassistant.server.service.purchase.DemoTicketOrderService;
 import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -16,52 +16,57 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/demo-orders")
 public class DemoTicketOrderController {
-  private final DemoTicketOrderService service;
+    private final DemoTicketOrderService service;
 
-  public DemoTicketOrderController(DemoTicketOrderService service) {
-    this.service = service;
-  }
+    public DemoTicketOrderController(DemoTicketOrderService service) {
+        this.service = service;
+    }
 
-  @GetMapping("/products")
-  public List<DemoTicketOrderService.Product> products() {
-    return service.products();
-  }
+    @GetMapping("/products")
+    public List<DemoTicketOrderService.Product> products() {
+        return service.products();
+    }
 
-  @GetMapping
-  public List<DemoTicketOrder> list(@AuthenticationPrincipal UserDetails user) {
-    return service.list(user.getUsername());
-  }
+    @GetMapping
+    public List<DemoTicketOrder> list(@AuthenticationPrincipal UserDetails user) {
+        return service.list(user.getUsername());
+    }
 
-  @PostMapping
-  public DemoTicketOrder create(@AuthenticationPrincipal UserDetails user,
-      @RequestBody DemoTicketOrderService.CreateRequest request) {
-    return service.create(user.getUsername(), request);
-  }
+    @PostMapping
+    public DemoTicketOrder create(
+            @AuthenticationPrincipal UserDetails user,
+            @RequestBody DemoTicketOrderService.CreateRequest request) {
+        return service.create(user.getUsername(), request);
+    }
 
-  @GetMapping("/{id}")
-  public DemoTicketOrder get(@AuthenticationPrincipal UserDetails user, @PathVariable String id) {
-    return service.get(user.getUsername(), id);
-  }
+    @GetMapping("/{id}")
+    public DemoTicketOrder get(@AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+        return service.get(user.getUsername(), id);
+    }
 
-  @PostMapping("/{id}/simulate-payment")
-  public DemoTicketOrder simulatePayment(@AuthenticationPrincipal UserDetails user,
-      @PathVariable String id, @RequestBody DemoTicketOrderService.PaymentRequest payment) {
-    return service.confirmSandboxPayment(user.getUsername(), id, payment);
-  }
+    @PostMapping("/{id}/simulate-payment")
+    public DemoTicketOrder simulatePayment(
+            @AuthenticationPrincipal UserDetails user,
+            @PathVariable String id,
+            @RequestBody DemoTicketOrderService.PaymentRequest payment) {
+        return service.confirmSandboxPayment(user.getUsername(), id, payment);
+    }
 
-  @PostMapping("/{id}/simulate-failure")
-  public DemoTicketOrder simulateFailure(@AuthenticationPrincipal UserDetails user,
-      @PathVariable String id) {
-    return service.failSandboxPayment(user.getUsername(), id);
-  }
+    @PostMapping("/{id}/simulate-failure")
+    public DemoTicketOrder simulateFailure(
+            @AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+        return service.failSandboxPayment(user.getUsername(), id);
+    }
 
-  @PostMapping("/{id}/cancel")
-  public DemoTicketOrder cancel(@AuthenticationPrincipal UserDetails user, @PathVariable String id) {
-    return service.cancel(user.getUsername(), id);
-  }
+    @PostMapping("/{id}/cancel")
+    public DemoTicketOrder cancel(
+            @AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+        return service.cancel(user.getUsername(), id);
+    }
 
-  @PostMapping("/{id}/refund")
-  public DemoTicketOrder refund(@AuthenticationPrincipal UserDetails user, @PathVariable String id) {
-    return service.refund(user.getUsername(), id);
-  }
+    @PostMapping("/{id}/refund")
+    public DemoTicketOrder refund(
+            @AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+        return service.refund(user.getUsername(), id);
+    }
 }

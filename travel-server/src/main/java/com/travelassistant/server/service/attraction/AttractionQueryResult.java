@@ -12,17 +12,13 @@ import com.travelassistant.server.domain.attraction.Attraction;
  * @param items 结果列表（只读）
  */
 public record AttractionQueryResult(
-    int matched,
-    int returned,
-    int limit,
-    String message,
-    java.util.List<Attraction> items) {
+        int matched, int returned, int limit, String message, java.util.List<Attraction> items) {
 
-  public AttractionQueryResult {
-    items = items == null ? java.util.List.of() : java.util.List.copyOf(items);
-  }
+    public AttractionQueryResult {
+        items = items == null ? java.util.List.of() : java.util.List.copyOf(items);
+    }
 
-  public static AttractionQueryResult empty(int limit, String message) {
-    return new AttractionQueryResult(0, 0, limit, message, java.util.List.of());
-  }
+    public static AttractionQueryResult empty(int limit, String message) {
+        return new AttractionQueryResult(0, 0, limit, message, java.util.List.of());
+    }
 }
