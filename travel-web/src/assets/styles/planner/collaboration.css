@@ -1,0 +1,116 @@
+/* ---------- 协作面板 ---------- */
+/* 与行程编辑 .it / 知识库 .kb 一致的面板外壳：协作内容不再直接铺在背景上。
+   #viewCollab 本身是 absolute inset:0 的视图容器，真正可见的边界在这一层。 */
+.cl-shell{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;
+  padding:18px 22px 22px;border:1px solid var(--line-strong);
+  border-radius:var(--r-lg);background:var(--surface);
+  box-shadow:var(--shadow-2);overflow:hidden}
+.cl-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.cl-select{padding:8px 10px;border:1px solid var(--field-line);border-radius:var(--r-ctl);
+  background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm);min-width:260px;max-width:100%}
+.cl-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:var(--r-pill);
+  background:var(--clay);color:#fff;font-size:var(--fs-xs);line-height:1.5}
+.cl-archived{margin:0 0 12px;padding:10px 14px;border:1px solid var(--warn-line);border-radius:var(--r-ctl);
+  background:var(--warn-soft);color:var(--warn);font-size:var(--fs-sm)}
+.cl-subtabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:16px}
+.cl-subtabs button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:none;
+  border-bottom:2px solid transparent;background:none;color:var(--text-3);font:inherit;
+  font-size:var(--fs-sm);cursor:pointer}
+.cl-subtabs button .ico{width:16px;height:16px}
+.cl-subtabs button[aria-selected="true"]{color:var(--pine-text);border-bottom-color:var(--pine);font-weight:600}
+.cl-pane{max-width:none}
+/* 宽屏把候选卡排成多列，铺满整幅工作区而不是挤成左侧一条 */
+#clPaneVotes{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));
+  gap:0 14px;align-content:start}
+#clPaneVotes[hidden]{display:none}
+#clPaneVotes>.cl-stats,#clPaneVotes>.cl-notes,#clPaneVotes>.cl-form,
+#clPaneVotes>.trip-empty{grid-column:1/-1}
+.cl-stats{display:flex;gap:14px;flex-wrap:wrap;font-size:var(--fs-xs);color:var(--text-3);margin-bottom:8px}
+.cl-stats b{color:var(--ink)}
+.cl-notes{font-size:var(--fs-xs);color:var(--warn);margin:0 0 12px}
+.cl-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  padding:14px;margin-bottom:10px;box-shadow:var(--shadow-1)}
+.cl-cand-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.cl-cand-head h3{margin:0;font-size:var(--fs-sm)}
+.cl-kind{font-size:var(--fs-xs);color:var(--text-3);border:1px solid var(--line);border-radius:var(--r-pill);padding:1px 8px}
+.cl-lead{font-size:var(--fs-xs);color:var(--pine-text);background:var(--pine-soft);
+  border:1px solid var(--pine-line);border-radius:var(--r-pill);padding:1px 8px}
+.cl-score{font-size:var(--fs-sm);font-weight:700;color:var(--pine-text);white-space:nowrap}
+.cl-score.neg{color:var(--err)}
+.cl-card .m{font-size:var(--fs-xs);color:var(--text-3);margin-top:4px}
+.cl-note{font-size:var(--fs-sm);color:var(--text-2);margin-top:6px;overflow-wrap:anywhere}
+.cl-voters{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.cl-voter{font-size:var(--fs-xs);padding:2px 8px;border-radius:var(--r-pill);border:1px solid var(--line);
+  background:var(--paper-2);color:var(--text-2)}
+.cl-voter.support{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.cl-voter.oppose{background:var(--err-soft);border-color:var(--err-line);color:var(--err)}
+.cl-voter.abstain{color:var(--text-3)}
+.cl-voteacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.cl-vbtn{padding:4px 12px;border-radius:var(--r-pill);border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--text-2);font:inherit;font-size:var(--fs-xs);cursor:pointer}
+.cl-vbtn:hover{border-color:var(--pine)}
+.cl-vbtn[aria-pressed="true"].support{background:var(--ok-soft);border-color:var(--ok);color:var(--ok);font-weight:600}
+.cl-vbtn[aria-pressed="true"].oppose{background:var(--err-soft);border-color:var(--err);color:var(--err);font-weight:600}
+.cl-vbtn[aria-pressed="true"].abstain{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn);font-weight:600}
+.cl-vbtn:disabled{opacity:.45;cursor:not-allowed}
+.cl-form{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:14px;margin-bottom:14px}
+.cl-form label{display:block;font-size:var(--fs-xs);color:var(--text-3);margin-bottom:4px}
+.cl-form input,.cl-form select,.cl-form textarea{width:100%;box-sizing:border-box;padding:8px 10px;
+  border:1px solid var(--field-line);border-radius:var(--r-ctl);background:var(--surface);
+  color:var(--text);font:inherit;font-size:var(--fs-sm)}
+.cl-form textarea{resize:vertical;min-height:64px}
+.cl-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.cl-row>div{flex:1;min-width:140px}
+.cl-secs{display:flex;gap:6px;flex-wrap:wrap}
+.cl-chip{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-xs);padding:2px 8px;
+  border:1px solid var(--line);border-radius:var(--r-pill);cursor:pointer;color:var(--text-2);user-select:none}
+.cl-chip input{accent-color:var(--pine);margin:0}
+.cl-chip:has(input:checked){background:var(--pine-soft);border-color:var(--pine-line);color:var(--pine-text)}
+.cl-chip:has(input:disabled){cursor:default;opacity:.7}
+.cl-member{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px 0;border-bottom:1px solid var(--line)}
+.cl-member:last-child{border-bottom:none}
+.cl-who{font-size:var(--fs-sm);font-weight:600}
+.cl-owner-tag{font-size:var(--fs-xs);color:var(--pine-text);background:var(--pine-soft);
+  border-radius:var(--r-pill);padding:1px 8px;margin-left:6px}
+.cl-status{font-size:var(--fs-xs);border-radius:var(--r-pill);padding:1px 8px;border:1px solid var(--line)}
+.cl-status.PENDING{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+.cl-status.ACCEPTED{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.cl-status.REJECTED,.cl-status.CANCELLED{color:var(--text-3)}
+.cl-scope{font-size:var(--fs-xs);color:var(--text-3);line-height:1.6;
+  padding:6px 0 10px;border-bottom:1px dashed var(--line);margin-bottom:6px}
+.cl-comment{padding:10px 0;border-bottom:1px solid var(--line)}
+.cl-comment:last-child{border-bottom:none}
+.cl-comment .when{font-size:var(--fs-xs);color:var(--text-3);margin-left:8px;font-weight:400}
+.cl-comment .body{font-size:var(--fs-sm);line-height:1.6;margin-top:4px;overflow-wrap:anywhere;white-space:pre-wrap}
+.cl-log{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line);font-size:var(--fs-sm)}
+.cl-log:last-child{border-bottom:none}
+.cl-log .when{font-size:var(--fs-xs);color:var(--text-3);min-width:120px}
+.cl-log .summary{overflow-wrap:anywhere}
+.cl-log .ver{font-size:var(--fs-xs);color:var(--text-3)}
+.cl-risk{border:1px solid var(--line);border-left-width:3px;border-radius:var(--r-card);
+  padding:12px;margin-bottom:8px;background:var(--surface)}
+.cl-risk.HIGH{border-left-color:var(--err);background:var(--err-soft)}
+.cl-risk.MEDIUM{border-left-color:var(--warn);background:var(--warn-soft)}
+.cl-risk.INFO{border-left-color:var(--line-strong)}
+.cl-sev{font-size:var(--fs-xs);font-weight:700;margin-right:8px}
+.cl-risk.HIGH .cl-sev{color:var(--err)}
+.cl-risk.MEDIUM .cl-sev{color:var(--warn)}
+.cl-risk.INFO .cl-sev{color:var(--text-3)}
+.cl-risk .basis{font-size:var(--fs-xs);color:var(--text-3);margin-top:4px}
+.cl-advice-text{font-size:var(--fs-sm);line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.cl-h{font-size:var(--fs-sm);margin:16px 0 8px}
+.cl-dialog{border:none;border-radius:var(--r-lg);max-width:min(560px,calc(100vw - 32px));
+  padding:24px;box-shadow:var(--shadow-3);color:var(--ink);background:var(--surface)}
+.cl-dialog::backdrop{background:rgba(16,38,32,.42)}
+.cl-dialog h2{margin:0 0 12px;font-size:var(--fs-md)}
+.cl-dialog label{display:block;font-size:var(--fs-xs);color:var(--text-3);margin-bottom:4px}
+.cl-dialog input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--field-line);
+  border-radius:var(--r-ctl);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm)}
+.cl-dialog .err{color:var(--err);font-size:var(--fs-xs);min-height:16px;margin-top:8px}
+.cl-dfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.cl-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:720px){
+  .cl-select{min-width:0;flex:1}
+  .cl-log .when{min-width:0}
+}

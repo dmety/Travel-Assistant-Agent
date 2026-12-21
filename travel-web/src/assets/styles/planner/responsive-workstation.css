@@ -1,0 +1,51 @@
+/* 窄屏：行程工作台与知识库改为单列堆叠 */
+@media (max-width:780px){
+  .it-body{grid-template-columns:1fr}
+  .it-side{border-left:0;border-top:1px solid var(--line)}
+  .kb{grid-template-columns:1fr}
+  .kb-side{border-right:0;border-bottom:1px solid var(--line)}
+  .kb-main{grid-template-columns:1fr}
+  .kb-detail{border-left:0;border-top:1px solid var(--line)}
+}
+
+/* ---------- 空态：整幅工作区的面板 + 内容居中 ----------
+   无数据时不该只剩左上角一小坨文字、右侧与下方全空。空态改为占满剩余
+   高度的一块面板、内容居中，大屏上是「有意留白」而不是「没渲染完」。
+   选择器限定为视图 / 容器的直接子级，不影响列表内、投票板内的空提示。 */
+#viewTicket:not([hidden]){display:flex;flex-direction:column}
+#viewTicket>.tk{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
+#viewTicket>.tk>*{flex:0 0 auto}
+#viewCollab:not([hidden]){display:flex;flex-direction:column}
+#clBody{flex:1 1 auto;min-height:0;overflow-y:auto}
+#viewTicket #tkEmptyState,
+#viewTrips>#tripsBox>.trip-empty,
+#viewCollab #clEmpty,
+#viewKb>#kbBox>.trip-empty,
+#viewKb>#kbBox>.kb-status{
+  box-sizing:border-box;max-width:none;margin:0;padding:32px 36px;
+  border:1px solid var(--line);border-radius:var(--r-lg);
+  background:var(--surface);box-shadow:var(--shadow-1);
+  color:var(--text-2);font-size:var(--fs-sm);text-align:center;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+#viewTicket #tkEmptyState{flex:1 1 auto;min-height:300px}
+#viewTrips>#tripsBox>.trip-empty{min-height:100%}
+#viewCollab #clEmpty{flex:1 1 auto;min-height:300px}
+#viewKb>#kbBox>.trip-empty,#viewKb>#kbBox>.kb-status{flex:1 1 auto;min-height:300px}
+/* ID 选择器优先级更高，hidden 必须显式覆盖，否则空态面板收不起来 */
+#viewCollab #clEmpty[hidden]{display:none}
+
+/* 窄屏退回自然文档流，空态恢复紧凑左对齐 */
+@media (max-width:900px){
+  #viewTicket:not([hidden]),#viewCollab:not([hidden]){display:block}
+  #viewTicket>.tk{display:block;overflow:visible}
+  #viewTicket>.tk>*{flex:none}
+  #clBody{flex:none;overflow:visible}
+  #viewTicket #tkEmptyState,
+  #viewTrips>#tripsBox>.trip-empty,
+  #viewCollab #clEmpty,
+  #viewKb>#kbBox>.trip-empty,
+  #viewKb>#kbBox>.kb-status{
+    display:block;text-align:left;min-height:0;max-width:none;
+    margin:8px 0 0;padding:16px}
+}
+

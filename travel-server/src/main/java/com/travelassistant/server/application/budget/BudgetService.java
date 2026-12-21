@@ -16,6 +16,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class BudgetService {
   private final ItineraryService itineraries;
+  private ScheduleKnowledgeChecks knowledgeChecks;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setKnowledgeChecks(ScheduleKnowledgeChecks checks) { this.knowledgeChecks = checks; }
 
   public BudgetService(ItineraryService itineraries) {
     this.itineraries = itineraries;
@@ -36,6 +40,11 @@ public class BudgetService {
   }
 
   public ItineraryChecks check(String itineraryId, String user) {
-    return BudgetCalculator.check(itineraries.get(itineraryId, user));
+    return check(itineraries.get(itineraryId, user));
+  }
+
+  public ItineraryChecks check(com.travelassistant.server.domain.itinerary.Itinerary itinerary) {
+    var base = BudgetCalculator.check(itinerary);
+    return knowledgeChecks == null ? base : knowledgeChecks.enrich(itinerary, base);
   }
 }

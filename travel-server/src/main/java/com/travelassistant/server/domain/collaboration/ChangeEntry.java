@@ -23,7 +23,29 @@ public record ChangeEntry(
     @JsonProperty("at") Instant at,
     @JsonProperty("section") String section,
     @JsonProperty("summary") String summary,
-    @JsonProperty("version") long version) {
+    @JsonProperty("version") long version,
+    @JsonProperty("content") RevisionContent content) {
+
+  /** 只保存可恢复的业务内容，成员权限和归档状态不随历史恢复。 */
+  public record RevisionContent(
+      com.travelassistant.server.domain.itinerary.Plan plan,
+      java.util.List<com.travelassistant.server.domain.itinerary.DailySchedule> dailySchedules,
+      java.util.List<com.travelassistant.server.domain.itinerary.Transport> transports,
+      java.util.List<com.travelassistant.server.domain.itinerary.Lodging> lodgings,
+      java.util.List<com.travelassistant.server.domain.itinerary.Expense> expenses) {
+    public static RevisionContent from(com.travelassistant.server.domain.itinerary.Itinerary it) {
+      return new RevisionContent(it.plan(), it.dailySchedules(), it.transports(), it.lodgings(), it.expenses());
+    }
+  }
+
+  public ChangeEntry(String id, String itineraryId, String actor, Instant at, String section,
+      String summary, long version) {
+    this(id, itineraryId, actor, at, section, summary, version, null);
+  }
+
+  public ChangeEntry withContent(RevisionContent snapshot) {
+    return new ChangeEntry(id, itineraryId, actor, at, section, summary, version, snapshot);
+  }
 
   @JsonCreator
   public ChangeEntry {

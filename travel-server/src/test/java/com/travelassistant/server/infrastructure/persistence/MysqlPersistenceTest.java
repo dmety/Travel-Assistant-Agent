@@ -28,6 +28,52 @@ class MysqlPersistenceTest {
   MysqlPersistenceConfiguration config = new MysqlPersistenceConfiguration();
   @TempDir Path directory;
 
+  @Test
+  void jsonStoreRejectsStaleVersion() throws Exception {
+    ItineraryStore store = new ItineraryStore(mapper, directory.toString());
+    store.init();
+    Itinerary it = Itinerary.create("alice", "旅行", null);
+    store.save(it);
+    store.saveVersioned(it.withArchived(true), it.version());
+    assertThatThrownBy(() -> store.saveVersioned(it, it.version()))
+        .isInstanceOf(com.travelassistant.server.application.itinerary.VersionConflictException.class);
+    store.delete(it.id());
+    assertThat(store.findById(it.id())).isEmpty();
+  }
+
+  @Test
+  void malformedPayloadIsReported() {
+    jdbc.update("INSERT INTO travel_itineraries (id, payload) VALUES (?, ?)", "bad", "{");
+    assertThatThrownBy(() -> config.mysqlItineraries(jdbc, mapper, tx).findById("bad"))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("Cannot deserialize");
+  }
+
+  @Test
+  void serializationFailureIsReported() throws Exception {
+    ObjectMapper broken = org.mockito.Mockito.mock(ObjectMapper.class);
+    org.mockito.Mockito.when(broken.writeValueAsString(org.mockito.ArgumentMatchers.any()))
+        .thenThrow(new com.fasterxml.jackson.core.JsonProcessingException("broken") {});
+    assertThatThrownBy(() -> config.mysqlItineraries(jdbc, broken, tx).save(Itinerary.create("a", "t", null)))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("Cannot serialize");
+  }
+
+  @Test
+  void versionedUpdateUsesConditionalSql() {
+    JdbcTemplate sql = org.mockito.Mockito.mock(JdbcTemplate.class);
+    Itinerary it = Itinerary.create("alice", "旅行", null);
+    org.mockito.Mockito.when(sql.update(org.mockito.ArgumentMatchers.anyString(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any())).thenReturn(1);
+    ItineraryStore store = config.mysqlItineraries(sql, mapper, tx);
+    store.saveVersioned(it, 1);
+    org.mockito.Mockito.verify(sql).update(
+        org.mockito.ArgumentMatchers.contains("JSON_EXTRACT"), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.eq(it.id()), org.mockito.ArgumentMatchers.eq(1L));
+    org.mockito.Mockito.reset(sql);
+    assertThatThrownBy(() -> store.saveVersioned(it, 1))
+        .isInstanceOf(com.travelassistant.server.application.itinerary.VersionConflictException.class);
+  }
+
   @BeforeEach void setup() {
     ds = new HikariDataSource();
     ds.setJdbcUrl("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
@@ -44,6 +90,7 @@ class MysqlPersistenceTest {
           + " (id VARCHAR(191) PRIMARY KEY, payload LONGTEXT NOT NULL" + columns + ")");
     }
     jdbc.execute("CREATE TABLE travel_import_history (version INT PRIMARY KEY)");
+    jdbc.execute("CREATE TABLE travel_itinerary_access (username VARCHAR(191), itinerary_id VARCHAR(191), PRIMARY KEY(username,itinerary_id))");
   }
   @AfterEach void close() { ds.close(); }
 
@@ -57,10 +104,18 @@ class MysqlPersistenceTest {
   }
 
   @Test void itineraryUpsertAndDelete() {
-    var store = config.mysqlItineraries(jdbc, mapper);
+    var store = config.mysqlItineraries(jdbc, mapper, tx);
     var value = Itinerary.create("alice", "北京旅行", null);
     store.save(value); store.save(value);
-    assertThat(config.mysqlItineraries(jdbc, mapper).findById(value.id())).contains(value);
+    assertThat(store.findForUser("alice")).containsExactly(value);
+    assertThat(store.findForUser("bob")).isEmpty();
+    var shared = value.withMembers(List.of(new com.travelassistant.server.domain.itinerary.Member(
+        "bob", java.util.Set.of(com.travelassistant.server.domain.itinerary.Section.DAILY))));
+    store.save(shared);
+    assertThat(store.findForUser("bob")).containsExactly(shared);
+    store.save(shared.withMembers(List.of()));
+    assertThat(store.findForUser("bob")).isEmpty();
+    assertThat(config.mysqlItineraries(jdbc, mapper, tx).findById(value.id())).isPresent();
     assertThat(store.findAll()).hasSize(1);
     store.delete(value.id());
     assertThat(store.findById(value.id())).isEmpty();
@@ -174,6 +229,19 @@ class MysqlPersistenceTest {
         assertThat(accounts.createIfAbsent(new Account(name, "test-only", List.of()))).isTrue();
         assertThat(accounts.findByUsername(name)).isPresent();
         assertThat(accounts.createIfAbsent(new Account(name, "test-only", List.of()))).isFalse();
+        var transaction = new TransactionTemplate(new DataSourceTransactionManager(real));
+        var trips = config.mysqlItineraries(realJdbc, mapper, transaction);
+        var trip = Itinerary.create(name, "测试行程", null);
+        try {
+          trips.save(trip);
+          var shared = trip.withMembers(List.of(new com.travelassistant.server.domain.itinerary.Member(
+              "test-member", java.util.Set.of(com.travelassistant.server.domain.itinerary.Section.DAILY))));
+          trips.saveVersioned(shared, trip.version());
+          assertThat(trips.findForUser("test-member")).extracting(Itinerary::id, Itinerary::version)
+              .containsExactly(org.assertj.core.groups.Tuple.tuple(shared.id(), shared.version()));
+          assertThatThrownBy(() -> trips.saveVersioned(trip, trip.version()))
+              .isInstanceOf(com.travelassistant.server.application.itinerary.VersionConflictException.class);
+        } finally { trips.delete(trip.id()); }
       } finally { realJdbc.update("DELETE FROM travel_accounts WHERE id = ?", name); }
     }
   }

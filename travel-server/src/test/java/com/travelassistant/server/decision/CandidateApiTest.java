@@ -26,6 +26,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CandidateApiTest extends V3ApiTestBase {
 
   @Test
+  void deadlineCanBeSetAndClearedByOwner() throws Exception {
+    var owner = registerAndLogin();
+    String trip = createTrip(owner, "投票截止", "杭州", null, null, null);
+    String candidate = addCandidate(trip, owner, "西湖");
+    String path = "/api/itineraries/" + trip + "/candidates/" + candidate + "/deadline";
+    var put = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path);
+    mvc.perform(put.session(owner).contentType("application/json").content("{\"deadline\":\"2000-01-01T00:00:00Z\"}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path).session(owner)
+        .contentType("application/json").content("{\"deadline\":\"2099-01-01T00:00:00Z\"}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.voteDeadline").exists());
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path).session(owner)
+        .contentType("application/json").content("{\"deadline\":null}")).andExpect(status().isOk());
+  }
+
+  @Test
   @DisplayName("添加候选：提出者取会话，看板立即可见")
   void addCandidateUsesSessionAsProposer() throws Exception {
     MockHttpSession session = registerAndLogin();

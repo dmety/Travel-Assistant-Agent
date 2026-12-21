@@ -13,9 +13,9 @@
 | 账号与登录 | 注册、登录与基于会话的身份认证 |
 | 行程管理 | 管理方案、每日安排、交通、住宿和费用五个板块 |
 | 规划草案与确认保存 | 填目的地、日期、人数、预算后生成逐日草案；缺项会逐条反问，并检查日期与预算；用户点「确认保存」才写进行程，重启后可读回 |
-| 成员协作 | 邀请成员、按板块授权、评论与变更记录 |
+| 成员协作 | 邀请成员、按板块授权、评论、候选投票截止时间及历史内容恢复 |
 | 候选与投票 | 汇总候选方案或景点，通过投票辅助共同决策 |
-| 预算与时间检查 | 汇总费用、分析预算，并提示行程中的时间冲突等问题 |
+| 预算与时间检查 | 汇总费用、按币种分摊并给出线下结算建议，检查重复地点、安排密度、已填交通衔接与有证据的开放时段 |
 | 全国景点检索 | 查询本地景点知识库；当前 15,177 条记录，按省分片维护。北京、上海、深圳为当前重点核验城市 |
 | 导出与归档 | 导出文本行程，归档及恢复行程 |
 | 对话式入口 | 工作台规划视图 `/planner.html#plan` 一句话说需求，由模型解析意图与槽位（目的地、天数、人数、预算、日期、偏好），日期与数值边界由 Java 校验；缺项改为点选补问，闲聊、找吃的、问天气分流到各自链路 |
@@ -34,7 +34,30 @@ Agent 由模型看着工具清单自己决定查什么，工具执行仍在 Java
 | 已测试 | 仓库内已有对应测试类并通过 `mvn verify` 与 `tools/acceptance.py`；**未执行的测试不算通过** |
 | 后续计划 | 只在 `docs/` 设计与版本规划里出现，代码中还没有落地 |
 
-截至 2026-12-01，仓库有 357 个 Java 文件，112 个包含 `@Test` 的测试文件、966 处 `@Test` 标注。这是静态盘点，本轮 `mvn -B verify` 通过：服务端 966 项（1 项真实 MySQL 测试因未配置专用测试库跳过），客户端 70 项，失败和错误均为 0；JaCoCo 门禁及默认 JSON 隔离模式的 `tools/acceptance.py`（含重启恢复）通过。该结果不代表真实 MySQL 回归或移动端构建通过；团队正式验收另见 [需求文档](docs/需求文档.md) 与 `reports/current/`。
+测试结果只适用于执行时的代码和环境。提交前可按[开发检查](#开发检查)复跑测试。默认回归使用隔离的 JSON 数据目录，真实 MySQL 回归需要单独配置测试库。正式验收范围见[需求文档](docs/需求文档.md)与 [验收记录](reports/current/)。
+
+## Web 页面开发
+
+网页项目位于 `travel-web/`，主要目录如下。
+
+- `src/main.js`、`src/App.vue` 负责应用启动。
+- `src/views/` 存放页面，`src/components/` 和 `src/features/` 存放共享及业务组件。
+- `src/router/` 管理页面路由，保留现有 HTML 地址。
+- `src/stores/` 管理工作台共享状态。
+- `src/assets/` 存放参与构建的样式，`public/` 存放直接提供访问的静态资源。
+- `src/services/` 封装 HTTP 请求，`src/composables/` 存放可复用逻辑。
+- 根目录仅保留 `index.html`。Vue Router 管理页面导航，服务端将已知页面路由转发到该入口。
+- 页面样式按路由加载。旧的 `.html` 页面地址会跳转到对应路由。
+
+- `pages/` 保存各页面入口，`features/planner/` 保存规划视图组件和工作台逻辑。
+- `styles/` 保存页面与功能样式，`services/` 保存公共 HTTP 请求逻辑。
+- `entries/` 负责启动页面，`features/console/` 保存接口测试台组件与请求逻辑，`composables/` 保存共享交互逻辑。
+
+原七个页面保留 URL，另提供免登录的 `/demo.html` 本地演示。页面交互由 Vue 组件和响应式状态管理，地图 SDK、语音识别及下载通过浏览器接口接入。
+
+服务端 Maven 构建需要 Node.js 24 和 npm。构建会按锁文件将依赖安装到用户缓存目录，生成的网页放在服务端 `target/generated-web/` 并打入 JAR。单独构建网页可运行 `node travel-web/build.mjs`。修改页面后需重新构建服务端以加载新资源。
+
+前端开发时，先启动后端，再进入 `travel-web` 执行 `npm run dev`，打开终端显示的地址。开发服务默认将 `/api` 代理到 `http://127.0.0.1:8080`。后端使用其他地址时，可通过环境变量 `TRAVEL_WEB_API_URL` 指定。生产构建使用 `npm run build`，构建后可用 `npm run preview` 预览。
 
 ## 快速开始
 
@@ -49,16 +72,25 @@ Agent 由模型看着工具清单自己决定查什么，工具执行仍在 Java
 
 ### 2. 构建并启动服务端
 
+在项目根目录执行 `mvn clean verify`，生成服务端和客户端 JAR。Windows 下重新构建前，请先停止正在运行的项目 JAR，避免文件被占用。
+
+**快速体验（无需 MySQL）**
+
+在 PowerShell 7 中运行以下命令。本次启动使用 JSON 保存业务数据，退出后文件仍保留在 `data/`。切换回 MySQL 时不会自动导入这些记录。
+
 ```powershell
-mvn clean verify
-java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar
+java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persistence=json
 ```
 
-Windows 下重新构建前，先停止正在从 `travel-server/target/` 运行的服务；运行中的 JAR 会被 JVM 占用，阻止 Maven 重命名和重打包。构建完成后再启动。
+打开 [登录页](http://localhost:8080/)，登录后进入行程工作台。可访问 [健康检查](http://localhost:8080/api/health) 确认服务是否就绪。使用其他端口时，请同步修改链接中的 `8080`。
 
-构建成功后启动服务，浏览器打开 `http://localhost:8080/` 为登录页（`index.html`）；登录后默认落到行程工作台 `planner.html`，接口测试台为 `api-console.html`，管理后台为 `/admin`（要 `X-Admin-Token`）。另有 `mobile.html`（窄屏布局）、`settings.html`（个人中心）、`food.html`（美食推荐）三个页面。默认端口为 `8080`，运行数据默认存放在项目根目录的 `data/` 下。
+**日常使用（默认 MySQL）**
 
-**Windows 免命令行启动**：首次使用先把项目根目录 `.env.example` 复制为 `.env`，在 `.env` 中填写 `DEEPSEEK_API_KEY`（自然语言模型对话必需；地图密钥按需填写）。然后双击 `tools\run-server.bat` 即可。启动脚本会读取本地 `.env`、把 `AMAP_API_KEY` 映射为 `AMAP_KEY`，再启动 JAR；启动横幅只显示各密钥有无，不打印值。需要换端口时用 `tools\run-server.bat 18080`。仓库解压路径含空格或中文时同样可用。
+先按下方 [MySQL 配置与升级](#mysql-配置与升级)准备数据库。首次配置时，将根目录的 `.env.example` 复制为 `.env`，已有配置请直接编辑，避免覆盖。填写数据库连接信息。使用自然语言模型对话时再填写 `DEEPSEEK_API_KEY`，地图密钥按需配置。
+
+Windows 用户可双击 `tools\run-server.bat` 启动网页服务，或双击根目录的 `run-client.bat` 同时使用本地服务和控制台。启动脚本会读取 `.env`，并将 `AMAP_API_KEY` 映射到 `AMAP_KEY`。修改配置后需要重启服务。指定网页服务端口可运行 `.\tools\run-server.bat 18080`。
+
+网页入口包括行程工作台 `planner.html`、接口测试台 `api-console.html`、窄屏页面 `mobile.html`、个人中心 `settings.html`、美食推荐 `food.html` 和管理后台 `/admin`（需要 `X-Admin-Token`）。
 
 **Bash 环境启动**：Git Bash / Linux / macOS 下用 `bash tools/run-server.sh [端口]`，同样读取 `.env`、把 `AMAP_API_KEY` 映射为 `AMAP_KEY`、只回显各密钥有无；JAR 不存在时会提示先构建。
 
@@ -66,19 +98,31 @@ Windows 下重新构建前，先停止正在从 `travel-server/target/` 运行�
 
 > 这些只是**本地开发**的启动方式。部署给最终用户时，密钥配置在服务端进程的环境变量里，用户只需用浏览器访问，无需安装任何东西，也接触不到密钥。生产部署的硬化清单（单实例定位、HTTPS 反代、优雅停机、健康监控、日志、备份恢复、容器化、上线前安全清单）见 [部署说明](docs/部署说明.md)。
 
-### MySQL 业务数据存储（默认）
+### MySQL 配置与升级
 
 正常运行默认使用 MySQL，覆盖账号、行程、邀请、留言、修改记录、候选、选票和演示订单；全国景点索引、来源证据和购票规则沿用现有文件流程。
 
-1. 准备 MySQL 8.0+，创建独立数据库 `travel_assistant`（`utf8mb4`），为应用配置该库的连接及建表、查询、写入权限。公共连接及连接池配置在 `travel-server/src/main/resources/application.yml`，默认连接本机 `3306/travel_assistant`，连接池最大 5。
-2. 在本地 `.env` 中填写 `SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`；需要时设置 `SPRING_DATASOURCE_URL`。启动脚本会读取该文件，无需修改或重新构建 JAR。IDE 或直接 `java -jar` 启动时需在进程环境中设置同名变量（Spring Boot 不会自动读取 `.env`）。不要提交真实凭据。
+#### 新建数据库
 
-现行表、字段含义与 JSON 内业务字段见 [数据库设计第 0 节](docs/数据库设计.md#0-当前已实现的物理设计与数据字典)。已建库的表字段注释可使用 [注释升级脚本](sql/annotate_existing_tables.sql) 补齐；重复执行初始化 SQL 不会更新已有注释。
+1. 准备 MySQL 8.0+。从项目根目录进入 MySQL 客户端，使用具备建库建表权限的账号执行 `SOURCE sql/travel_assistant.sql;`。[初始化脚本](sql/travel_assistant.sql)创建 `travel_assistant` 库、8 张业务表、编号分配表 `travel_id_sequence` 和导入记录表 `travel_import_history`。自定义库名时，请同步修改脚本中的建库语句、`USE` 和 JDBC 地址。
+2. 在本地 `.env` 中填写 `SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。默认连接本机 `3306/travel_assistant`，其他地址通过 `SPRING_DATASOURCE_URL` 设置。应用账号需要建表、查询和写入权限。不要提交真实凭据。
+3. 使用启动脚本运行服务。使用 IDE 或直接执行 `java -jar` 时，请在进程环境中设置同名变量，Spring Boot 不会自动加载 `.env`。数据库连接或建表失败时，服务会停止启动。
 
-手动初始化可使用 [建库建表 SQL](sql/travel_assistant.sql)。从项目根目录进入 MySQL 客户端后执行 `SOURCE sql/travel_assistant.sql;`，创建 `travel_assistant` 库和 9 张表。脚本可重复执行，不删除已有数据、不修改已有表结构，也不包含业务数据或账号凭据；自定义库名时需同步调整脚本中的建库与 `USE` 语句。
+#### 升级已有 MySQL 数据库
 
-3. 首次启动自动创建 `travel_` 前缀业务表。连接或建表失败会阻止启动，不会静默回退 JSON。
-4. 要迁移已有数据，先停旧服务并备份，在**空业务表**上，在 `application.yml` 中设置 `travel.mysql.import-json=true`，确认 `travel.data-directory` 指向旧数据目录后启动。全部导入与完成标记在同一事务提交；失败回滚，非空目标拒绝覆盖。已完成的导入不会在重启后重复执行。完成后将 `travel.mysql.import-json` 改回 `false`。源文件不会被修改或删除。
+先停止服务和其他写入方，备份数据库，核对脚本中的 `USE travel_assistant` 是否指向目标库。初始化脚本不会更新已有表结构。
+
+| 现有情况 | 操作 |
+| --- | --- |
+| 旧表仍使用 `scope_id`、`ref_id`、`actor` 等通用列 | 在 MySQL 客户端执行 [字段迁移脚本](sql/simplify_business_columns.sql) `SOURCE sql/simplify_business_columns.sql;`。DDL 会隐式提交，请先确认备份可用。 |
+| 已使用业务列，希望把历史编号统一改为数字 | 可选执行 [编号迁移脚本](sql/migrate_record_ids.sql) `SOURCE sql/migrate_record_ids.sql;`。保留 `travel_id_migration_map` 以便查找新编号，原有链接需更新。 |
+| 只需补齐当前表结构的注释 | 使用[注释升级脚本](sql/annotate_existing_tables.sql)。 |
+
+迁移后对照[数据库设计](docs/数据库设计.md)核对字段和关联，再启动服务并检查已有行程、候选和选票。
+
+#### 从 JSON 导入 MySQL
+
+先停旧服务并备份，在**空业务表**上，在 `application.yml` 中设置 `travel.mysql.import-json=true`，确认 `travel.data-directory` 指向旧数据目录后启动。全部导入与完成标记在同一事务提交；失败回滚，非空目标拒绝覆盖。已完成的导入不会在重启后重复执行。完成后将 `travel.mysql.import-json` 改回 `false`。源文件不会被修改或删除。
 
 每个实体单独一行，标识、行程关联和订单归属建立索引，复杂内容保留 JSON，避免本阶段大规模重写领域模型。账号名保持大小写敏感；候选与投票人组合具有唯一约束。批量邀请、候选连带删票等仓库操作使用事务。
 
@@ -111,7 +155,9 @@ mvn -pl travel-server -am -Dspring.profiles.active=mysql-business -Dtest=Account
 
 ### 4. 使用控制台客户端（可选）
 
-保持服务端运行，在另一个终端执行：
+Windows 下双击根目录的 `run-client.bat` 进入交互模式。脚本优先复用健康的本地服务，找不到服务时会尝试启动后台服务。端口依次取 `TRAVEL_CLI_PORT`、`SERVER_PORT`、`8080`。若端口被其他程序占用，请更换端口。
+
+已有服务运行时，也可以在另一个终端直接连接：
 
 ```powershell
 java -jar travel-client/target/travel-client-0.1.0-SNAPSHOT.jar http://localhost:8080
@@ -120,7 +166,7 @@ java -jar travel-client/target/travel-client-0.1.0-SNAPSHOT.jar http://localhost
 有真实终端且不传子命令时进入 JLine 交互命令台；无交互终端时执行服务连通性检查。CLI 能力、沙箱购票演示、自驾与停车用法见[CLI 使用文档](docs/CLI使用文档.md)。也可以直接查询景点：
 
 ```powershell
-pwsh -File .\tools\run-client.ps1 http://localhost:8080
+.\run-client.bat attractions 杭州
 ```
 
 ## 可选配置
@@ -129,6 +175,8 @@ pwsh -File .\tools\run-client.ps1 http://localhost:8080
 
 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- |
+| `TRAVEL_PERSISTENCE` | `mysql` | 业务存储模式，可设为 `json` 进行本地体验 |
+| `TRAVEL_CLI_PORT` | 跟随 `SERVER_PORT` | Windows 本地客户端启动器使用的端口 |
 | `SERVER_PORT` | `8080` | 服务端口；修改后需同步调整页面地址和客户端服务地址 |
 | `SPRING_DATASOURCE_URL` | 本机 `3306/travel_assistant` | 默认 MySQL 业务库 JDBC 地址 |
 | `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | 空 | 默认 MySQL 模式必填，通过环境注入 |

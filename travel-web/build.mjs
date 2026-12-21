@@ -1,0 +1,79 @@
+import { createRequire } from 'node:module';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { resolve, dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { mkdirSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const cache = process.env.TRAVEL_WEB_TOOLCHAIN || resolve(process.env.LOCALAPPDATA || resolve(homedir(), '.cache'), 'travel-assistant-web');
+mkdirSync(cache, { recursive: true });
+for (const file of ['package.json', 'package-lock.json']) {
+  copyFileSync(resolve(root, file), resolve(cache, file));
+}
+const require = createRequire(resolve(cache, 'package.json'));
+const stamp = resolve(cache, '.travel-web-lock');
+const hash = createHash('sha256').update(readFileSync(resolve(root, 'package-lock.json'))).digest('hex');
+if (!existsSync(resolve(cache, 'node_modules/vite/package.json')) ||
+    !existsSync(stamp) || readFileSync(stamp, 'utf8') !== hash) {
+  const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--prefix', cache], { stdio: 'inherit', shell: process.platform === 'win32' });
+  if (result.status !== 0) process.exit(result.status || 1);
+  writeFileSync(stamp, hash);
+}
+const { build, createServer, preview } = await import(pathToFileURL(require.resolve('vite')).href);
+const { default: vue } = await import(pathToFileURL(require.resolve('@vitejs/plugin-vue')).href);
+const { values: args } = parseArgs({
+  options: {
+    dev: { type: 'boolean' }, preview: { type: 'boolean' },
+    host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' }
+  }
+});
+const apiTarget = process.env.TRAVEL_WEB_API_URL || 'http://127.0.0.1:' + (process.env.SERVER_PORT || '8080');
+const proxy = { '/api': { target: apiTarget, changeOrigin: true } };
+const port = args.port === undefined ? undefined : Number(args.port);
+if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+  throw new Error('端口必须是 1 到 65535 之间的整数');
+}
+const config = {
+  configFile: false,
+  root,
+  cacheDir: resolve(cache, '.vite'),
+  plugins: [vue({ template: { transformAssetUrls: false } })],
+  resolve: { alias: {
+    vue: require.resolve('vue/dist/vue.runtime.esm-bundler.js'),
+    'vue-router': resolve(dirname(require.resolve('vue-router/package.json')), 'dist/vue-router.mjs')
+  } },
+  define: { __VUE_OPTIONS_API__: false, __VUE_PROD_DEVTOOLS__: false, __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false },
+  server: {
+    host: args.host || '127.0.0.1', port, strictPort: args.strictPort,
+    fs: { allow: [root, cache] }, proxy
+  },
+  preview: { host: args.host || '127.0.0.1', port, strictPort: args.strictPort, proxy },
+  build: {
+    outDir: resolve(root, '../travel-server/target/generated-web/static'),
+    emptyOutDir: true,
+    assetsInlineLimit: 0,
+    rollupOptions: { input: resolve(root, 'index.html') }
+  }
+};
+const output = resolve(root, '../travel-server/target/generated-web/static');
+function copySharedStyles() {
+  for (const name of ['tokens.css', 'components.css']) {
+    copyFileSync(resolve(root, 'src/assets/styles', name), resolve(output, name));
+  }
+}
+if (args.dev) {
+  const server = await createServer(config);
+  await server.listen();
+  server.printUrls();
+} else if (args.preview) {
+  if (!existsSync(resolve(output, 'index.html'))) throw new Error('请先执行 npm run build');
+  const server = await preview(config);
+  server.printUrls();
+} else {
+  await build(config);
+  copySharedStyles();
+}

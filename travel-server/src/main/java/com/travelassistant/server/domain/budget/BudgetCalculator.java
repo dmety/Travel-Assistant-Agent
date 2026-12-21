@@ -287,6 +287,7 @@ public final class BudgetCalculator {
 
     // V2 §3：安排级时间检查（缺失、倒置、同日重叠）
     checkActivityTimes(itinerary, warnings);
+    checkScheduleFeasibility(itinerary, warnings);
 
     // V3 §4：行程已结束且未归档，提示可以归档（只是提示，不自动归档）
     if (!itinerary.archived() && ret != null && ret.isBefore(LocalDate.now())) {
@@ -296,6 +297,52 @@ public final class BudgetCalculator {
 
     return new ItineraryChecks(itinerary.id(), itinerary.version(), warnings.isEmpty(),
         List.copyOf(warnings));
+  }
+
+  /** 检查重复地点、安排密度和已填写的相邻交通时间。 */
+  private static void checkScheduleFeasibility(Itinerary itinerary, List<CheckWarning> warnings) {
+    var seen = new java.util.HashMap<String, LocalDate>();
+    for (int i = 0; i < itinerary.dailySchedules().size(); i++) {
+      DailySchedule day = itinerary.dailySchedules().get(i);
+      var activities = day.activities();
+      if (activities.size() > 5) {
+        warnings.add(new CheckWarning("DENSE_DAY", "dailySchedules[" + i + "]",
+            "当天有 " + activities.size() + " 项安排，建议核对停留和交通时间"));
+      }
+      for (int j = 0; j < activities.size(); j++) {
+        var activity = activities.get(j);
+        String key = activity.location() == null || activity.location().isBlank()
+            ? activity.title() : activity.location();
+        if (key != null && !key.isBlank()) {
+          key = key.strip().toLowerCase(java.util.Locale.ROOT);
+          if (seen.containsKey(key)) {
+            warnings.add(new CheckWarning("REPEATED_PLACE", "dailySchedules[" + i + "].activities[" + j + "]",
+                "地点「" + key + "」已出现过，请确认是否重复游览"));
+          } else seen.put(key, day.date());
+        }
+        if (j == 0 || day.date() == null) continue;
+        var previous = activities.get(j - 1);
+        if (previous.endTime() == null || activity.startTime() == null) continue;
+        String from = previous.location() == null || previous.location().isBlank() ? previous.title() : previous.location();
+        String to = activity.location() == null || activity.location().isBlank() ? activity.title() : activity.location();
+        if (from == null || to == null || from.equals(to)) continue;
+        for (var transport : itinerary.transports()) {
+          if (!day.date().equals(transport.date()) || !from.equals(transport.from()) || !to.equals(transport.to())
+              || transport.departTime() == null || transport.arriveTime() == null) continue;
+          try {
+            var departure = java.time.LocalTime.parse(transport.departTime());
+            var arrival = java.time.LocalTime.parse(transport.arriveTime());
+            if (departure.isBefore(previous.endTime()) || arrival.isAfter(activity.startTime())
+                || arrival.isBefore(departure)) {
+              warnings.add(new CheckWarning("TRANSPORT_GAP", "dailySchedules[" + i + "].activities[" + j + "]",
+                  "「" + from + "」到「" + to + "」的已填交通时间与活动安排不衔接"));
+            }
+          } catch (java.time.format.DateTimeParseException ignored) {
+            // 自由文本交通时间无法可靠比较。
+          }
+        }
+      }
+    }
   }
 
   /**

@@ -1,0 +1,130 @@
+/* ============ 行程管理编辑态 / 知识库浏览（落地设计稿 itinerary.html / knowledge.html） ============ */
+.btn-sm{min-height:26px;padding:0 10px;font-size:var(--fs-xs);border-radius:var(--r-ctl)}
+.btn-quiet{border:1px solid var(--line);background:var(--surface);color:var(--text-2);min-height:26px;padding:0 9px;font-size:var(--fs-xs);border-radius:var(--r-ctl)}
+.btn-quiet:hover{border-color:var(--pine);color:var(--pine-hover)}
+.w-strong{font-weight:600}
+:root{--ok-line:#9FC7B4;--warn-line:#D9BE86;--line-strong-warm:#E6DCC8}
+.st{display:inline-flex;align-items:center;padding:1px 8px;border-radius:var(--r-pill);font-size:var(--fs-xs);font-weight:600;white-space:nowrap}
+.st-verified{background:var(--ok-soft);color:var(--ok);border:1px solid var(--ok-line)}
+.st-pending{background:var(--clay-soft);color:var(--clay);border:1px solid #E4C4AE}
+.st-booked{background:var(--pine-soft);color:var(--pine-hover);border:1px solid var(--pine-line)}
+.st-unknown{background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn-line)}
+.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.tbl th,.tbl td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
+.tbl th{color:var(--text-3);font-weight:600;font-size:var(--fs-xs)}
+.tbl .num{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr:last-child td{border-bottom:0}
+
+/* 行程编辑工作台 / 知识库三栏：对齐 design/*.html 的 .browser 外壳，给内容一个明确边界 */
+.it,.kb{border:1px solid var(--line-strong);border-radius:var(--r-lg);
+  overflow:hidden;box-shadow:var(--shadow-2);background:var(--surface);min-height:0}
+.it{display:flex;flex-direction:column;min-height:0}
+.it-top{display:flex;align-items:center;gap:14px;padding:14px 18px;background:var(--surface-warm);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.it-top .seal{width:28px;height:28px;flex:0 0 auto}
+.it-top .nm{font-size:var(--fs-lg);font-weight:600}
+.it-top .meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:2px}
+.it-top .sp{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.kv{display:flex;gap:20px;flex-wrap:wrap}
+.kv .k{font-size:var(--fs-xs);color:var(--text-3)}
+.kv .k b{display:block;font-size:var(--fs-md);color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+/* 行程编辑态的日期条：必须用独立类名，不能复用规划视图的 .daystrip。
+   后者是 position:absolute;left:440px;bottom:22px 的地图浮层，复用会继承浮层定位
+   并被 900px 媒体查询的 .daystrip{display:none} 一并隐藏（窄屏无法切换天数）。 */
+.ws-days{position:static;display:flex;gap:8px;padding:10px 18px;background:var(--paper);
+  border-bottom:1px solid var(--line);overflow-x:auto}
+.daytab{flex:0 0 auto;padding:7px 13px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--surface);font-size:var(--fs-xs);cursor:pointer;color:var(--text-2)}
+.daytab[aria-selected="true"]{border-color:var(--pine);background:var(--pine-soft);color:var(--pine-hover);font-weight:600}
+.it-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,22%,360px);
+  grid-template-rows:minmax(0,1fr);flex:1 1 auto;min-height:0}
+.it-main{padding:16px 18px;min-height:0;overflow-y:auto}
+.it-side{border-left:1px solid var(--line);background:var(--paper);padding:14px 16px;
+  min-height:0;overflow-y:auto}
+.block+.block{margin-top:20px}
+.block-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.block-h .t{font-size:var(--fs-sm);font-weight:600}
+.block-h .sp{margin-left:auto}
+.block-h .cnt{font-size:var(--fs-xs);color:var(--text-3)}
+.info-row{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.info-row:last-child{border-bottom:0}
+.info-row .ord{width:22px;height:22px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;background:var(--pine-soft);color:var(--pine-hover);font-size:var(--fs-xs);font-weight:600}
+.info-row .nm{flex:1;min-width:0}
+.info-row .nm .ttl{font-weight:600;font-size:var(--fs-sm)}
+.info-row .nm .meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:2px}
+.info-row .rt{display:flex;align-items:center}
+.info-row .act{display:flex;gap:5px;flex:0 0 auto}
+.transit{display:flex;align-items:center;gap:8px;padding:6px 0 6px 32px;font-size:var(--fs-xs);color:var(--text-2)}
+.transit .dash{width:18px;height:0;border-top:2px dashed var(--line-strong)}
+.add-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.add-row .field{flex:1;min-width:120px}
+.field{width:100%;padding:8px 10px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--surface);color:var(--ink);font-size:var(--fs-sm);font-family:inherit}
+.field:focus{outline:none;border-color:var(--pine)}
+.side-h{font-size:var(--fs-xs);color:var(--text-3);font-weight:600;margin:4px 0 8px}
+.budget-line{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--fs-sm);border-bottom:1px solid var(--line)}
+.budget-line:last-child{border-bottom:0}
+.budget-line b{font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:var(--r-pill);background:var(--surface-2);overflow:hidden;margin-top:6px}
+.bar>i{display:block;height:100%;background:var(--pine)}
+.bar>i.warn{background:var(--warn)}
+.bar>i.err{background:var(--err)}
+.check{position:relative;padding:9px 11px 9px 12px;border-radius:var(--r-ctl);font-size:var(--fs-xs);line-height:1.6;background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn);margin-bottom:8px}
+.check.medium{background:#F3E7D0;border-color:#D9BE86;color:#8A6212}
+.check.high{background:var(--err-soft);border-color:var(--err-line);color:var(--err)}
+.check .sug{display:block;margin-top:3px;opacity:.85}
+.it-back{margin-right:4px}
+
+/* 知识库浏览：三栏按可用宽度伸缩，整块 flex:1 撑满工作区高度，
+   栏内各自滚动，避免「固定 620px 高度 + 下方一大片空白」。 */
+.kb{display:grid;grid-template-columns:clamp(240px,17%,320px) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);min-height:0}
+.kb-side{border-right:1px solid var(--line);background:var(--paper);padding:16px;
+  min-height:0;overflow-y:auto}
+.kb-search{display:flex;gap:8px;margin-bottom:12px}
+.kb-status{padding:9px 12px;border-radius:var(--r-ctl);font-size:var(--fs-xs);margin-bottom:12px;line-height:1.5}
+.kb-status.ok{background:var(--ok-soft);border:1px solid var(--ok-line);color:var(--ok)}
+.kb-status.err{background:var(--err-soft);border:1px solid var(--err-line);color:var(--err)}
+.city-grp{font-size:var(--fs-xs);color:var(--text-3);font-weight:600;margin:12px 0 6px}
+.city{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--r-ctl);font-size:var(--fs-sm);color:var(--text-2);cursor:pointer}
+.city:hover{background:var(--pine-soft);color:var(--pine-hover)}
+.city[aria-current="true"]{background:var(--pine-soft);color:var(--pine-hover);font-weight:600}
+.city .cnt{margin-left:auto;font-size:var(--fs-xs);color:var(--text-3)}
+/* 知识库省份分组折叠头（问题清单 #12）：默认收起，点头展开该省城市清单 */
+.kb-prov{display:flex;align-items:center;gap:7px;padding:6px 10px;border-radius:var(--r-ctl);
+  font-size:var(--fs-sm);font-weight:600;color:var(--text-2);cursor:pointer;user-select:none}
+.kb-prov:hover{background:var(--pine-soft)}
+.kb-prov .car{font-size:10px;color:var(--text-3);transition:transform .15s}
+.kb-prov.open .car{transform:rotate(90deg)}
+.kb-prov .cnt{margin-left:auto;font-size:var(--fs-xs);color:var(--text-3);font-weight:400}
+.kb-prov-body{display:none;padding-left:8px}
+.kb-prov.open + .kb-prov-body{display:block}
+.kb-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,26%,440px);
+  grid-template-rows:minmax(0,1fr);min-height:0;overflow:hidden}
+/* 结果列表在大屏排成多列卡片，右侧详情同步变宽，横向才用得满 */
+.kb-list{padding:16px;min-height:0;overflow-y:auto;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-content:start}
+.kb-list>.lh,.kb-list>.trip-empty{grid-column:1/-1}
+.kb-list .lh{font-size:var(--fs-sm);font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.kb-list .spot{margin-bottom:0}
+.kb-detail{border-left:1px solid var(--line);background:var(--paper);padding:16px;
+  min-height:0;overflow-y:auto}
+.spot{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-ctl);margin-bottom:8px;cursor:pointer;background:var(--surface)}
+.spot:hover,.spot.is-active{border-color:var(--pine);background:var(--pine-soft)}
+.spot .nm{font-size:var(--fs-sm);font-weight:600}
+.spot .meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:2px}
+.spot .sp{margin-left:auto}
+.detail-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.detail-h h3{font-size:var(--fs-md)}
+.detail-meta{font-size:var(--fs-xs);color:var(--text-3);line-height:1.7}
+.detail-sec{margin-top:12px}
+.detail-sec .t{font-size:var(--fs-xs);color:var(--text-3);font-weight:600;margin-bottom:5px}
+.detail-sec p{font-size:var(--fs-sm);line-height:1.8;color:var(--text-2)}
+/* 知识库空槽位：后端暂无 suggestedDuration / tips 字段时只占位，弱化显示 */
+.kb-detail .kb-ph{color:var(--text-3);font-weight:400;font-size:var(--fs-sm)}
+.m-kb-status{padding:8px 11px;border-radius:var(--r-ctl);font-size:var(--fs-xs);margin-bottom:10px;line-height:1.5}
+.m-kb-status.ok{background:var(--ok-soft);border:1px solid var(--ok-line);color:var(--ok)}
+.m-kb-status.err{background:var(--err-soft);border:1px solid var(--err-line);color:var(--err)}
+.m-spot{padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-ctl);margin-bottom:8px;background:var(--surface)}
+.m-spot .nm{font-size:var(--fs-sm);font-weight:600}
+.m-spot .meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:3px}
+.m-detail h3{font-size:var(--fs-md)}
+.m-detail .meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:4px;line-height:1.7}
+

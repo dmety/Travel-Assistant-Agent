@@ -82,6 +82,14 @@ public class CandidateController {
    *
    * <p>这是整个投票流程唯一的写入口——投票结果本身不会自动改动行程。
    */
+  public record DeadlineRequest(java.time.Instant deadline) {}
+
+  @org.springframework.web.bind.annotation.PutMapping("/{candidateId}/deadline")
+  public Candidate deadline(@AuthenticationPrincipal UserDetails user, @PathVariable String id,
+      @PathVariable String candidateId, @RequestBody DeadlineRequest req) {
+    return service.deadline(id, user.getUsername(), candidateId, req.deadline());
+  }
+
   @PostMapping("/{candidateId}/apply")
   public ResponseEntity<Itinerary> apply(@AuthenticationPrincipal UserDetails user,
       @PathVariable String id, @PathVariable String candidateId,

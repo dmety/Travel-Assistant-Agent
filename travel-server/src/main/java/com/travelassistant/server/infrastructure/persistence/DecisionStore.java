@@ -89,6 +89,14 @@ public class DecisionStore {
     return candidate;
   }
 
+  public synchronized void updateCandidate(Candidate candidate) {
+    var updated = new ArrayList<>(candidates);
+    updated.removeIf(c -> c.id().equals(candidate.id()) && c.itineraryId().equals(candidate.itineraryId()));
+    updated.add(candidate);
+    write(candidateFile, updated, "候选");
+    candidates = updated;
+  }
+
   /** 删除候选项，并连带删除它名下的全部选票。 */
   public synchronized void deleteCandidate(String itineraryId, String candidateId) {
     List<Candidate> keptCandidates = new ArrayList<>(candidates);

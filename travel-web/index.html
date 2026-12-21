@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="旅行助手：规划行程、管理票务与旅行协作。" />
+    <link rel="icon" href="/favicon.ico" />
+    <title>旅行助手</title>
+    <script>
+      // 在页面绘制前恢复主题。
+      try {
+        var theme = localStorage.getItem('travel.theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

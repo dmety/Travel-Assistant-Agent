@@ -1,0 +1,18 @@
+{
+  "name": "travel-assistant-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --dev",
+    "preview": "node build.mjs --preview"
+  },
+  "dependencies": {
+    "vue": "3.5.48",
+    "vue-router": "4.6.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.2",
+    "vite": "7.3.8"
+  }
+}

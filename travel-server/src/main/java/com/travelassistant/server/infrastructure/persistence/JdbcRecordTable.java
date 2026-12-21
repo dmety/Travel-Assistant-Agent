@@ -66,6 +66,11 @@ final class JdbcRecordTable<T> {
     }
     jdbc.update(sql, values.toArray());
   }
+  boolean updateVersioned(String id, long version, T value) {
+    return jdbc.update("UPDATE " + table + " SET payload = ? WHERE id = ? "
+        + "AND CAST(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.version')) AS UNSIGNED) = ?",
+        encode(value), id, version) == 1;
+  }
   // 按 Store 提供的条件删除，返回受影响的行数。
   int delete(String predicate, Object... args) {
     return jdbc.update("DELETE FROM " + table + " WHERE " + predicate, args);

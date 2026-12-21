@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DESIGN = ROOT / "design"
 TMP = Path(os.environ.get("TRAVEL_TMP", "F:/wb_tmp"))
 EDGE = os.environ.get("TRAVEL_EDGE", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
-STATIC = ROOT / "travel-server" / "src" / "main" / "resources" / "static"
+STATIC = ROOT / "travel-web" / "public"
 
 PAPER, PINE, CLAY = "#F7F4EE", "#1E4A3E", "#B4542A"
 ICON_COUNT = 28
@@ -218,15 +218,21 @@ def cmd_wire() -> None:
                (DESIGN / "mobile.html", MOBILE_TABLE)]
     # 落地页已经写成 <use href="#...">，只需刷新定义，不做占位符替换。
     for name in ("planner.html", "index.html"):
-        p = STATIC / name
+        p = ROOT / "travel-web" / "src" / "views" / Path(name).stem / "Page.vue"
         if p.exists():
             targets.append((p, ()))
     for p, table in targets:
         s = read(p)
         s = re.sub(r'<svg id="glyphDefs".*?</svg>\n?', "", s, count=1, flags=re.S)
-        if "<body>" not in s:
+        if '<div style="display: contents"' not in s and "<body>" not in s:
             raise ValueError(f"{p.name} 找不到 body")
-        s = s.replace("<body>", "<body>\n" + glyphs, 1)
+        if "<body>" in s:
+            s = s.replace("<body>", "<body>\n" + glyphs, 1)
+        else:
+            marker = '<div style="display: contents"'
+            start = s.index(marker)
+            end = s.index(">", start) + 1
+            s = s[:end] + "\n" + glyphs + s[end:]
         for old, new in table:
             if old in s:
                 s = s.replace(old, new)
@@ -383,23 +389,30 @@ function draw(text, size) {
 # ---------------------------------------------------------------- check
 
 def cmd_check() -> None:
-    assert_xml(DESIGN / "brand-mark.svg")
-    assert_xml(DESIGN / "icons.svg")
-    pages = [DESIGN / "icon.html", DESIGN / "desktop.html", DESIGN / "mobile.html"]
-    for name in ("planner.html", "index.html"):
-        page = STATIC / name
-        if page.exists():
-            pages.append(page)
-    for p in pages:
-        s = read(p)
-        ids = re.findall(r'\bid="([^"]+)"', s)
-        dup = [k for k, v in Counter(ids).items() if v > 1]
-        uses = set(re.findall(r'<use href="#([^"]+)"', s))
+    # Design sources are optional in a checkout. Check the shipped Vue definitions.
+    for source in (DESIGN / "brand-mark.svg", DESIGN / "icons.svg"):
+        if source.exists():
+            assert_xml(source)
+    web = ROOT / "travel-web" / "src"
+    for view in ("index", "planner"):
+        page = web / "views" / view / "Page.vue"
+        source = read(page)
+        match = re.search(r'<svg\b[^>]*\bid="glyphDefs".*?</svg>', source, re.S)
+        if not match:
+            raise ValueError(f"{page} 缺少图标定义")
+        root = ET.fromstring(match.group())
+        ids = [element.attrib["id"] for element in root.iter() if "id" in element.attrib]
+        dup = [key for key, count in Counter(ids).items() if count > 1]
+        if view == "planner":
+            for component in (web / "features" / "planner" / "components").glob("*.vue"):
+                source += "\n" + read(component)
+        uses = set(re.findall(r'''["']#(\w+(?:-\w+)*)["']''', " ".join(
+            re.findall(r'<use\b[^>]*>', source))))
         missing = sorted(uses - set(ids))
-        print(f"check: {p.name} ids={len(ids)} dup={dup} uniqueRefs={len(uses)} missing={missing}")
-        if dup or missing:
-            raise ValueError(f"{p.name} 结构不通过")
-    print("check: XML 与引用关系全部通过")
+        print(f"check: {view} ids={len(ids)} dup={dup} uniqueRefs={len(uses)} missing={missing}")
+        if dup or missing or not uses:
+            raise ValueError(f"{page} 结构不通过")
+    print("check: Vue 图标定义与静态引用关系通过")
 
 
 def main() -> int:

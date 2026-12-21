@@ -53,93 +53,30 @@ class SecurityRulesTest extends ApiTestBase {
   }
 
   @Test
-  @DisplayName("首页（登录页）、工作台与接口测试台均无需登录即可打开")
+  @DisplayName("SPA 页面和旧地址允许匿名访问")
   void staticPagesArePublic() throws Exception {
-    // 页面本身的响应体用结构标记断言（不用中文文案：MockMvc 按 ISO-8859-1 解码静态资源，
-    // 中文断言会因解码方式误报，与页面是否正确无关）。
-    // 首页是登录页：未登录时必须可达，否则登录卡自己就被拦住。
-    mvc.perform(get("/index.html"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"loginForm\"")))
-        .andExpect(content().string(containsString("id=\"registerForm\"")));
-
-    // 旧的对话页与购票页已并入工作台，只保留 302；旧书签不该撞 404 再被拦成 401。
-    for (String path : new String[] {"/chat.html", "/ticket-assistant.html"}) {
-      mvc.perform(get(path))
-          .andExpect(status().is3xxRedirection())
-          .andExpect(redirectedUrl("/planner.html"));
-    }
-
-    // 接口测试台独立成页，仍无需登录即可打开（登录卡就在页面里）。
-    mvc.perform(get("/api-console.html"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"authView\"")))
-        .andExpect(content().string(containsString("id=\"secTabs\"")));
-
-    // 三个入口都转发到同一页：MockMvc 不执行第二次 dispatch，因此断言转发目标而非响应体。
-    for (String path : new String[] {"/", "/login", "/app"}) {
-      mvc.perform(get(path))
-          .andExpect(status().isOk())
+    for (String path : new String[] {"/", "/login", "/app", "/planner", "/admin",
+        "/api-console", "/food", "/mobile", "/settings", "/demo",
+        "/planner.html", "/admin.html", "/api-console.html", "/food.html",
+        "/mobile.html", "/settings.html", "/demo.html"}) {
+      mvc.perform(get(path)).andExpect(status().isOk())
           .andExpect(forwardedUrl("/index.html"));
     }
-
-    // 旧的两个独立页面地址：302 回首页，避免旧书签 404 或落到 401。
+    mvc.perform(get("/index.html")).andExpect(status().isOk())
+        .andExpect(content().string(containsString("id=\"app\"")));
+    for (String path : new String[] {"/chat.html", "/ticket-assistant.html"}) {
+      mvc.perform(get(path)).andExpect(status().is3xxRedirection())
+          .andExpect(redirectedUrl("/planner"));
+    }
     for (String path : new String[] {"/login.html", "/app.html"}) {
-      mvc.perform(get(path))
-          .andExpect(status().is3xxRedirection())
-          .andExpect(redirectedUrl("/"));
+      mvc.perform(get(path)).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/"));
     }
   }
 
   @Test
-  @DisplayName("行程工作台页面公开，/planner 转发到静态页")
-  void plannerPageIsPublic() throws Exception {
-    // 页面静态资源必须公开，页内 JS 读到 401 再回登录页。
-    // 断言用 ASCII 结构标记，避开 MockMvc 按 ISO-8859-1 解码中文静态资源的问题。
-    mvc.perform(get("/planner.html"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"workspace\"")))
-        .andExpect(content().string(containsString("id=\"thread\"")))
-        // 票务视图随页搬进来，标记仍在
-        .andExpect(content().string(containsString("id=\"viewTicket\"")));
-
-    mvc.perform(get("/planner"))
-        .andExpect(status().isOk())
-        .andExpect(forwardedUrl("/planner.html"));
-  }
-
-  @Test
-  @DisplayName("管理后台页面公开，/admin 转发到静态页")
-  void adminPageIsPublic() throws Exception {
-    // 页面静态资源必须公开，页内注册表/准入接口由 AdminTokenFilter 以 X-Admin-Token 鉴权。
-    // 断言用 ASCII 结构标记，避开 MockMvc 按 ISO-8859-1 解码中文静态资源的问题。
-    mvc.perform(get("/admin.html"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"gate\"")))
-        .andExpect(content().string(containsString("id=\"console\"")));
-
-    mvc.perform(get("/admin"))
-        .andExpect(status().isOk())
-        .andExpect(forwardedUrl("/admin.html"));
-  }
-
-  @Test
-  @DisplayName("本轮新增网页端页面（移动端/设置/美食）与看板娘资源均公开")
+  @DisplayName("共享静态资源允许匿名访问")
   void newWebPagesAndMascotAssetsArePublic() throws Exception {
-    // 三个新页面与 planner.html 同模式：页面公开，页内 /api/** 仍由 authenticated() 拦截。
-    // 断言用 ASCII 结构标记，避开 MockMvc 按 ISO-8859-1 解码中文静态资源的问题。
-    mvc.perform(get("/mobile.html")).andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"pLogin\"")));
-    mvc.perform(get("/settings.html")).andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"themeSeg\"")));
-    mvc.perform(get("/food.html")).andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"askInput\"")));
-    // 看板娘 PNG：未登录也需可见，否则登录页/移动端看板娘裂图。
     mvc.perform(get("/mascot/mascot-v4-front-idle.png")).andExpect(status().isOk());
-
-    // 根目录共享静态资源：settings / food / mobile 引用 tokens.css 与 components.css，
-    // planner/settings/food 挂的浮动看板娘脚本是 mascot-widget.js。三者未登录也需公开，
-    // 否则页面样式与脚本 401 加载失败、渲染崩坏（实测过 401 导致 theme-seg 截断、看板娘消失）。
     mvc.perform(get("/tokens.css")).andExpect(status().isOk())
         .andExpect(content().string(containsString(":root")));
     mvc.perform(get("/components.css")).andExpect(status().isOk())
@@ -147,7 +84,6 @@ class SecurityRulesTest extends ApiTestBase {
     mvc.perform(get("/mascot-widget.js")).andExpect(status().isOk())
         .andExpect(content().string(containsString("mascot-dock")));
   }
-
   @Test
   @DisplayName("三个能力状态接口匿名可读，且未配置模型时不宣称文字建议")
   void capabilityStatusEndpointsArePublic() throws Exception {

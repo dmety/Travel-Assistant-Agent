@@ -1,0 +1,83 @@
+/* ---------- 窄屏：上半地图 + 下半对话 sheet ---------- */
+@media (max-width:900px){
+  .topbar{height:52px;padding:0 12px;gap:9px}
+  .brand small,.top-sep,.trip-meta,.tbtn.keep span{display:none}
+  .trip-name{max-width:120px;font-size:var(--fs-xs)}
+  .vtabs button{padding:0 9px}
+  .vtabs button span{display:none}
+  /* 移动端：视图切换改为底部 tab 栏，避免顶栏拥挤导致点不到其他视图 */
+  .vtabs{position:fixed;left:0;right:0;bottom:0;z-index:40;flex:1 1 auto;
+    justify-content:space-around;gap:0;padding:7px 2px 8px;box-sizing:border-box;
+    background:var(--surface-warm);border:1px solid var(--line);border-radius:0;
+    border-left:0;border-right:0;box-shadow:0 -3px 14px rgba(46,42,32,.10);
+    overflow-x:auto}
+  /* 窄屏 5 个 tab 必须能压缩到一屏：关掉 flex 默认的 min-width:auto，
+     否则按内容最小宽度算，≤390px 时第 5 个「知识库」会被挤到屏幕外 */
+  .vtabs button{padding:5px 2px;flex:1 1 0;flex-direction:column;gap:2px;
+    min-height:auto;min-width:0;overflow:hidden;font-size:10px;color:var(--text-3);
+    border-radius:11px}
+  .vtabs button span{display:inline;font-size:10px;line-height:1.15;max-width:100%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 关闭态用 display:none 而非「transform 推到屏外」：fixed 离屏元素会把视口可滚动
+     区域撑宽（ICB 被拉长），连带把底部固定 tab 栏的 right:0 推到屏幕外，第 5 个
+     「知识库」就被裁掉。display:none 彻底移出布局。仅移动端需要，桌面视口够宽、又
+     没有固定底部栏，保留滑入动画即可。 */
+  .drawer{display:none}
+  .drawer.open{display:flex}
+  .vtabs button[aria-selected="true"]{background:var(--pine-soft);color:var(--pine-text);
+    font-weight:600;box-shadow:none}
+  .workspace{height:calc(100vh - 52px);padding-bottom:0}
+  /* 底部 tab 栏高约 58px 且 fixed 在最底，绝对定位的 .view 用 inset:0 会
+     盖进这 58px、把对话框输入行压在栏下看不见。这里把视图底边抬到 58px 之上，
+     给固定 tab 栏让位（顶栏 52px 同理，.view 顶边本是 0 即贴顶栏底，无需处理）。 */
+  .view{inset:0 0 58px 0}
+  /* 关键修复：窄屏下 #viewPlan 用 ID 选择器设 display:flex，优先级会压过
+     .view[hidden]{display:none}，导致切到别的视图时规划视图根本没隐藏——
+     这就是「点规划以外的都没反应」的根因。加 :not([hidden]) 让它遵守 hidden。 */
+  #viewPlan:not([hidden]){display:flex;flex-direction:column}
+  .map-stage{position:relative;inset:auto;flex:0 0 38%;min-height:210px}
+  .map-note{right:12px;top:10px}
+  .map-pill{top:10px}
+  .map-legend{left:12px;right:auto;bottom:10px}
+  .fabs{right:12px;bottom:10px}
+  .spot-card{left:50%;right:auto;top:auto;transform:translateX(-50%);bottom:52px}
+  .ai-panel{position:relative;inset:auto;flex:1;min-height:0;width:auto;
+    margin-top:-14px;border-radius:var(--r-lg) var(--r-lg) 0 0;
+    border-left:0;border-right:0;border-bottom:0;box-shadow:0 -6px 20px rgba(46,42,32,.10)}
+  .composer{border-radius:0}
+  /* 规划视图的地图浮层日程条窄屏收起；行程编辑态已改用 .ws-days，不受影响 */
+  .daystrip{display:none}
+  .ai-head{padding-top:8px;cursor:default;touch-action:auto}
+  .panel-reset{display:none!important}
+  /* 窄屏面板是文档流，不是浮层，收起会只剩空白：强制常显并隐藏收起入口 */
+  .ai-panel.collapsed{display:flex}
+  .panel-close,.panel-open{display:none!important}
+  .grab{display:block!important}
+  /* 窄屏统一 14px 留白；退回自然文档流，让整页滚动代替面板内滚动
+     （多栏已堆叠，再强制撑满高度会把内容压扁） */
+  #viewTicket,#viewTrips,#viewCollab,#viewKb,#viewFood{padding:16px 14px 32px}
+  .cl-shell{overflow:visible;padding:14px 12px}
+  #viewTrips:not([hidden]),#viewKb:not([hidden]){display:block}
+  #tripsBox,#tripWorkstation,#kbBox{display:block}
+  #tripsBox{overflow:visible}
+  #tripsBox[hidden],#tripWorkstation[hidden]{display:none}
+  .kb,.kb-main,.it-body{grid-template-rows:auto}
+  .kb-main{overflow:visible}
+  .kb-side,.kb-list,.kb-detail,.it-main,.it-side{overflow:visible}
+  .trip-list{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  .brand b{font-size:var(--fs-sm)}
+  .seal{width:27px;height:27px}
+  /* 窄屏顶栏空间紧：隐藏次级的行程名与设置入口（设置页在桌面端保留），
+     保留品牌、成员头像、身份、外观与退出，避免最后一个按钮被挤出屏幕 */
+  .trip-name{display:none}
+  .topbar .settingsBtn{display:none}
+  .top-right{gap:6px}
+  .topbar #exportBtn{display:none}
+  .map-stage{flex-basis:34%;min-height:180px}
+  .ai-panel{margin-left:0;margin-right:0}
+  .dialog{padding:16px}
+}
+.grab{display:none;width:34px;height:4px;border-radius:99px;background:var(--line-strong);
+  margin:8px auto 0}

@@ -73,6 +73,15 @@ public class MysqlPersistenceConfiguration {
     // 导入成功后才写版本标记，避免启动时重复导入。
     jdbc.execute("CREATE TABLE IF NOT EXISTS travel_import_history (version INT PRIMARY KEY COMMENT '一次性 JSON 导入版本；版本 1 表示已成功导入') ENGINE=InnoDB COMMENT='JSON 导入完成记录，不是表结构迁移版本'");
     if (importJson) importJson(jdbc, mapper, directory, new TransactionTemplate(new DataSourceTransactionManager(ds)));
+    jdbc.execute("CREATE TABLE IF NOT EXISTS travel_itinerary_access (username VARCHAR(191) COLLATE utf8mb4_bin NOT NULL, "
+        + "itinerary_id VARCHAR(191) COLLATE utf8mb4_bin NOT NULL, PRIMARY KEY(username,itinerary_id), "
+        + "INDEX ix_itinerary(itinerary_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='行程可见用户索引'");
+    jdbc.update("INSERT IGNORE INTO travel_itinerary_access(username,itinerary_id) "
+        + "SELECT JSON_UNQUOTE(JSON_EXTRACT(payload,'$.owner')), id FROM travel_itineraries "
+        + "WHERE JSON_EXTRACT(payload,'$.owner') IS NOT NULL");
+    jdbc.update("INSERT IGNORE INTO travel_itinerary_access(username,itinerary_id) "
+        + "SELECT m.username, t.id FROM travel_itineraries t JOIN JSON_TABLE(t.payload, '$.members[*]' "
+        + "COLUMNS(username VARCHAR(191) PATH '$.username')) m WHERE m.username IS NOT NULL");
     return jdbc;
   }
 
@@ -135,7 +144,7 @@ public class MysqlPersistenceConfiguration {
   }
 
   @Bean
-  ItineraryStore mysqlItineraries(JdbcTemplate jdbc, ObjectMapper mapper) {
+  ItineraryStore mysqlItineraries(JdbcTemplate jdbc, ObjectMapper mapper, TransactionTemplate tx) {
     // 行程按主键读写，归属和方案保存在 payload 中。
     var rows = new JdbcRecordTable<>(jdbc, mapper, Itinerary.class, "itineraries");
     return new ItineraryStore(mapper, ".") {
@@ -143,9 +152,34 @@ public class MysqlPersistenceConfiguration {
       // JDBC 按 id 读取 payload 并还原为 Itinerary。
       @Override public Optional<Itinerary> findById(String id) { return rows.find(id); }
       @Override public List<Itinerary> findAll() { return rows.all(); }
+      @Override public List<Itinerary> findForUser(String user) {
+        return rows.query("id IN (SELECT itinerary_id FROM travel_itinerary_access WHERE username = ?)", user);
+      }
+      private void access(Itinerary value) {
+        jdbc.update("DELETE FROM travel_itinerary_access WHERE itinerary_id = ?", value.id());
+        var users = new java.util.HashSet<String>();
+        users.add(value.owner());
+        value.members().forEach(m -> users.add(m.username()));
+        users.forEach(u -> jdbc.update("INSERT INTO travel_itinerary_access(username,itinerary_id) VALUES (?,?)", u, value.id()));
+      }
       // 保存完整行程 JSON，底层通过主键冲突更新已有记录。
-      @Override public void save(Itinerary value) { rows.save(value.id(), null, null, null, value); }
-      @Override public void delete(String id) { rows.delete("id = ?", id); }
+      @Override public void save(Itinerary value) {
+        tx.executeWithoutResult(s -> { rows.save(value.id(), null, null, null, value); access(value); });
+      }
+      @Override public void saveVersioned(Itinerary value, long expectedVersion) {
+        tx.executeWithoutResult(s -> {
+          if (!rows.updateVersioned(value.id(), expectedVersion, value))
+            throw new com.travelassistant.server.application.itinerary.VersionConflictException(
+                rows.find(value.id()).map(Itinerary::version).orElse(-1L));
+          access(value);
+        });
+      }
+      @Override public void delete(String id) {
+        tx.executeWithoutResult(s -> {
+          rows.delete("id = ?", id);
+          jdbc.update("DELETE FROM travel_itinerary_access WHERE itinerary_id = ?", id);
+        });
+      }
     };
   }
 
@@ -218,6 +252,7 @@ public class MysqlPersistenceConfiguration {
       @Override public Optional<Candidate> findCandidate(String id, String candidate) {
         return candidates.query("itinerary_id = ? AND id = ?", id, candidate).stream().findFirst();
       }
+      @Override public void updateCandidate(Candidate v) { candidates.save(v.id(), v.itineraryId(), null, null, v); }
       @Override public Candidate addCandidate(Candidate v) { candidates.insert(v.id(), v.itineraryId(), null, null, v); return v; }
       @Override public void deleteCandidate(String id, String candidate) {
         tx.executeWithoutResult(status -> { candidates.delete("itinerary_id = ? AND id = ?", id, candidate); votes.delete("itinerary_id = ? AND candidate_id = ?", id, candidate); });

@@ -56,6 +56,7 @@
     <!-- 规范单一源只留 tools/agent/provider-contract.json 一份，构建时复制进 classpath，
          运行时 ContractRules 从 classpath 读，避免仓库里出现第二份口径。 -->
     <resources>
+      <resource><directory>${project.build.directory}/generated-web</directory></resource>
       <resource>
         <directory>src/main/resources</directory>
       </resource>
@@ -69,6 +70,17 @@
       </resource>
     </resources>
     <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions><execution><id>build-vue-web</id><phase>generate-resources</phase>
+          <goals><goal>exec</goal></goals>
+          <configuration><executable>node</executable><arguments>
+            <argument>${project.basedir}/../travel-web/build.mjs</argument>
+          </arguments></configuration>
+        </execution></executions>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>

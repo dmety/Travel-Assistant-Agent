@@ -23,6 +23,104 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ItineraryCrudTest extends ApiTestBase {
 
   @Test
+  void restoreCreatesNewVersionWithoutChangingOwnership() throws Exception {
+    var owner = registerAndLogin();
+    var stranger = registerAndLogin();
+    String id = createItinerary(owner, "杭州");
+    String path = "/api/itineraries/" + id;
+    var initial = json.readTree(mvc.perform(get(path).session(owner)).andReturn().getResponse().getContentAsString());
+    var plan = (com.fasterxml.jackson.databind.node.ObjectNode) initial.get("plan").deepCopy();
+    plan.put("notes", "修改后");
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path + "/plan")
+        .session(owner).param("version", initial.get("version").asText())
+        .contentType("application/json").content(json.writeValueAsString(plan))).andExpect(status().isOk());
+    mvc.perform(post(path + "/restore/1").session(stranger).param("version", "2"))
+        .andExpect(status().isForbidden());
+    mvc.perform(post(path + "/restore/1").session(owner).param("version", "2"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.plan.notes").value(initial.path("plan").path("notes").asText(null)));
+    mvc.perform(post(path + "/restore/1").session(owner).param("version", "2"))
+        .andExpect(status().isConflict());
+    mvc.perform(post(path + "/restore/999").session(owner).param("version", "3"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(get(path + "/changelog").session(owner)).andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].restorable").value(true))
+        .andExpect(jsonPath("$[0].content").doesNotExist());
+  }
+
+  @Test
+  void expenseSharesRejectUnknownAndDuplicateMembers() throws Exception {
+    String user = uniqueUsername("payer");
+    var owner = registerAndLogin(user, DEFAULT_PASSWORD);
+    String id = createItinerary(owner, "分摊");
+    String path = "/api/itineraries/" + id + "/expenses";
+    var expense = json.createObjectNode().put("id", "expense-1").put("category", "餐饮")
+        .put("amount", 10).put("currency", "CNY").put("actual", true).put("paidBy", user);
+    expense.putArray("sharedWith").add(user).add("unknown");
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+        .session(owner).param("version", "1").contentType("application/json")
+        .content(json.writeValueAsString(java.util.List.of(expense)))).andExpect(status().isBadRequest());
+    expense.putArray("sharedWith").add(user).add(user);
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+        .session(owner).param("version", "1").contentType("application/json")
+        .content(json.writeValueAsString(java.util.List.of(expense)))).andExpect(status().isBadRequest());
+    expense.putArray("sharedWith");
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+        .session(owner).param("version", "1").contentType("application/json")
+        .content(json.writeValueAsString(java.util.List.of(expense)))).andExpect(status().isBadRequest());
+    expense.put("paidBy", "");
+    expense.putArray("sharedWith").add(user);
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+        .session(owner).param("version", "1").contentType("application/json")
+        .content(json.writeValueAsString(java.util.List.of(expense)))).andExpect(status().isBadRequest());
+    expense.put("paidBy", "unknown");
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+        .session(owner).param("version", "1").contentType("application/json")
+        .content(json.writeValueAsString(java.util.List.of(expense)))).andExpect(status().isBadRequest());
+    expense.put("paidBy", user);
+    expense.putArray("sharedWith").add(user);
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+        .session(owner).param("version", "1").contentType("application/json")
+        .content(json.writeValueAsString(java.util.List.of(expense)))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.expenses[0].paidBy").value(user));
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+        .session(owner).param("version", "2").contentType("application/json")
+        .content(json.writeValueAsString(java.util.List.of(expense)))).andExpect(status().isOk());
+  }
+
+  @Test
+  void individualExpenseChangesPreserveOtherRecords() throws Exception {
+    var owner = registerAndLogin();
+    String id = createItinerary(owner, "费用");
+    String path = "/api/itineraries/" + id + "/expenses";
+    String body = "{\"category\":\"餐饮\",\"amount\":12,\"currency\":\"CNY\",\"actual\":true}";
+    mvc.perform(post(path).session(owner).param("version", "1").contentType("application/json").content(body))
+        .andExpect(status().isOk());
+    var response = mvc.perform(post(path).session(owner).param("version", "2")
+        .contentType("application/json").content(body)).andExpect(status().isOk()).andReturn();
+    var expenses = json.readTree(response.getResponse().getContentAsString()).get("expenses");
+    String first = expenses.get(0).get("id").asText();
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path + "/" + first)
+        .session(owner).param("version", "3")).andExpect(status().isOk())
+        .andExpect(jsonPath("$.expenses.length()").value(1));
+    mvc.perform(post(path).session(owner).param("version", "3").contentType("application/json").content(body))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
+  void workstationRequiresOwnershipAndReturnsSnapshot() throws Exception {
+    MockHttpSession owner = registerAndLogin();
+    String id = createItinerary(owner, "杭州");
+    mvc.perform(get("/api/itineraries/" + id + "/workstation").session(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.itinerary.id").value(id))
+        .andExpect(jsonPath("$.analysis").exists())
+        .andExpect(jsonPath("$.checks").exists());
+    mvc.perform(get("/api/itineraries/" + id + "/workstation"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
   @DisplayName("创建行程返回 201，版本号从 1 开始")
   void createReturnsCreatedWithVersionOne() throws Exception {
     MockHttpSession owner = registerAndLogin();

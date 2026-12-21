@@ -106,7 +106,7 @@ public class CandidateService {
   public CandidateBoard vote(String itineraryId, String user, String candidateId, VoteChoice choice) {
     Itinerary itinerary = itineraries.get(itineraryId, user);
     requireEditable(itinerary);
-    requireCandidate(itineraryId, candidateId);
+    requireVotingOpen(requireCandidate(itineraryId, candidateId));
     if (choice == null) {
       throw new InvalidCandidateException("请选择投票选项：SUPPORT / OPPOSE / ABSTAIN");
     }
@@ -125,7 +125,7 @@ public class CandidateService {
   public CandidateBoard withdrawVote(String itineraryId, String user, String candidateId) {
     Itinerary itinerary = itineraries.get(itineraryId, user);
     requireEditable(itinerary);
-    requireCandidate(itineraryId, candidateId);
+    requireVotingOpen(requireCandidate(itineraryId, candidateId));
     if (!store.removeVote(candidateId, user)) {
       throw new InvalidCandidateException("你还没有对这项候选投票，无法撤回");
     }
@@ -160,6 +160,26 @@ public class CandidateService {
     List<Vote> votes = store.findVotes(itinerary.id());
     int participants = 1 + itinerary.members().size();
     return VoteTally.board(itinerary.id(), itinerary.version(), participants, candidates, votes);
+  }
+
+  public Candidate deadline(String itineraryId, String user, String candidateId, java.time.Instant deadline) {
+    Itinerary itinerary = itineraries.get(itineraryId, user);
+    requireEditable(itinerary);
+    return inCandidateLock(itineraryId, () -> {
+      Candidate c = requireCandidate(itineraryId, candidateId);
+      if (!itinerary.owner().equals(user) && !c.proposedBy().equals(user))
+        throw new com.travelassistant.server.application.itinerary.ItineraryForbiddenException();
+      if (deadline != null && !deadline.isAfter(java.time.Instant.now()))
+        throw new InvalidCandidateException("投票截止时间须晚于当前时间");
+      Candidate updated = c.withDeadline(deadline);
+      store.updateCandidate(updated);
+      return updated;
+    });
+  }
+
+  private void requireVotingOpen(Candidate candidate) {
+    if (candidate.voteDeadline() != null && !java.time.Instant.now().isBefore(candidate.voteDeadline()))
+      throw new InvalidCandidateException("该候选投票已截止");
   }
 
   private Candidate requireCandidate(String itineraryId, String candidateId) {

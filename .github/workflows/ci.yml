@@ -22,6 +22,11 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
@@ -32,3 +37,54 @@ jobs:
           PYTHON: python3
           MVN: mvn
         run: bash tools/gate.sh
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: travel-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --debug
+
+  mysql:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test-only
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: travel_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -ptest-only"
+          --health-interval=10s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify MySQL persistence
+        env:
+          MYSQL_TEST_URL: jdbc:mysql://127.0.0.1:3306/travel_test?allowPublicKeyRetrieval=true&useSSL=false
+          MYSQL_TEST_USER: root
+          MYSQL_TEST_PASSWORD: test-only
+        run: mvn -B -pl travel-server -am -Dtest=MysqlPersistenceTest -Dsurefire.failIfNoSpecifiedTests=false test

@@ -25,6 +25,12 @@ public class PersistenceChangeLogRecorder implements ChangeLogRecorder {
 
   private final CollaborationStore store;
   private final Clock clock;
+  private com.travelassistant.server.infrastructure.persistence.ItineraryStore itineraries;
+
+  @Autowired
+  void setItineraryStore(com.travelassistant.server.infrastructure.persistence.ItineraryStore itineraries) {
+    this.itineraries = itineraries;
+  }
 
   /**
    * 生产用构造器：时钟取系统 UTC。
@@ -49,8 +55,14 @@ public class PersistenceChangeLogRecorder implements ChangeLogRecorder {
       long version) {
     // 修改日志独立写入。写入失败只记警告，不撤销已保存的行程。
     try {
-      store.addChange(ChangeEntry.of(ids.next(), itineraryId, actor, section, summary, version,
-          clock.instant()));
+      ChangeEntry entry = ChangeEntry.of(ids.next(), itineraryId, actor, section, summary, version,
+          clock.instant());
+      if (itineraries != null) {
+        var current = itineraries.findById(itineraryId);
+        if (current.isPresent() && current.get().version() == version)
+          entry = entry.withContent(ChangeEntry.RevisionContent.from(current.get()));
+      }
+      store.addChange(entry);
     } catch (RuntimeException e) {
       log.warn("写入修改记录失败（行程 {}，板块 {}）：{}", itineraryId, section, e.getMessage());
     }

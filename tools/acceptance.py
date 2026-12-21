@@ -201,9 +201,8 @@ def main():
                               for x in picks),
                       'high-rated non-tourism POIs are filtered out')
                 # 对话页与购票页已并入工作台，渲染断言改读 planner.html
-                app_page = (ROOT / 'travel-server/src/main/resources/static/planner.html'
-                            ).read_text(encoding='utf-8')
-                check('票价未核验' in app_page and 'r.channels' in app_page
+                app_page = (ROOT / 'travel-web/src/features/planner/components/AgentCard.vue').read_text(encoding='utf-8')
+                check('票价未核验' in app_page and 'p.channels' in app_page
                       and '好评高的在前' in app_page,
                       'workbench renders rating order, unverified tickets and official links')
                 review_hosts = ('www.amap.com', 'ditu.amap.com', 'uri.amap.com',
@@ -221,12 +220,12 @@ def main():
                 check('reviewText' not in picks_json and '游客说' not in picks_json
                       and '用户评论' not in picks_json,
                       'service returns no fabricated user review text')
-                check('review-toggle' in app_page and 'officialReviewUrl' in app_page
+                check('review-toggle' in app_page and 'reviewUrl' in app_page
                       and 'review-panel' in app_page
                       and '评论正文由地图平台提供' in app_page,
                       'workbench opens a review panel with official comment links')
                 check('www.amap.com' in app_page and 'map.baidu.com' in app_page
-                      and 'new URL(raw)' in app_page,
+                      and 'new URL(url)' in app_page,
                       'workbench validates review link hosts against an allowlist')
                 code, caps = request(client(), base, '/api/agent/capabilities')
                 check(code == 200 and any(p['id'] == 'builtin.food'

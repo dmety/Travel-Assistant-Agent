@@ -13,5 +13,5 @@ import java.time.LocalDate;
  * @param location 地点，可为空
  * @param note     备注，可为空
  */
-public record ActivityRequest(LocalDate date, String title, String location, String note) {
+public record ActivityRequest(LocalDate date, String title, String location, String note, java.time.LocalTime startTime, java.time.LocalTime endTime) {
 }

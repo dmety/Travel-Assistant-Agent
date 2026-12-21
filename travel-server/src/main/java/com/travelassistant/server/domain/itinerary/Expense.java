@@ -20,10 +20,18 @@ public record Expense(
     @JsonProperty("currency") String currency,
     @JsonProperty("date") LocalDate date,
     @JsonProperty("note") String note,
-    @JsonProperty("actual") boolean actual) {
+    @JsonProperty("actual") boolean actual,
+    @JsonProperty("paidBy") String paidBy,
+    @JsonProperty("sharedWith") java.util.List<String> sharedWith) {
 
   @JsonCreator
   public Expense {
+    sharedWith = sharedWith == null ? java.util.List.of() : java.util.List.copyOf(sharedWith);
+  }
+
+  public Expense(String id, String category, BigDecimal amount, String currency, LocalDate date,
+      String note, boolean actual) {
+    this(id, category, amount, currency, date, note, actual, null, java.util.List.of());
   }
 
   /** 兼容不含 {@code actual} 的六参数调用（旧代码与旧测试）。 */

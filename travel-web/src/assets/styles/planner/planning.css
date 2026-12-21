@@ -1,0 +1,591 @@
+/* ---------- 规划视图：整幅地图铺满，AI 面板浮在左侧 ---------- */
+.map-stage{position:absolute;inset:0;overflow:hidden;background:var(--paper-2)}
+.map-svg{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+#bmap{position:absolute;inset:0;z-index:2;display:none}
+.map-stage.has-bmap #bmap{display:block}
+.map-stage.has-bmap .map-svg,.map-stage.has-bmap .pin-layer{display:none}
+/* 隐藏百度地图版权水印（logo + © 文字）。注意：百度地图 API 服务条款要求保留 logo 与版权署名，
+   生产环境直接隐藏存在合规风险；如法务要求，请仅保留最小署名或改用合规样式。 */
+.anchorBL,.BMap_cpyCtrl,.BMap_cpyCtrl a{display:none!important}
+.pin-layer{position:absolute;inset:0;z-index:3;pointer-events:none}
+/* 地图视口：整层一次性 transform，浏览器走合成层，不重排不重绘 */
+.map-viewport{position:absolute;inset:0;z-index:1;transform-origin:0 0;will-change:transform;touch-action:none}
+.map-stage:not(.has-bmap){cursor:grab}
+.map-stage.dragging{cursor:grabbing}
+/* 图钉按设计稿 tokens.css 的泪滴形落地：方形倒转 45°、左下角收成针尖，
+   内部数字反向转正；已核验点位走绿色 is-verified 态，与图例两色一致 */
+.pin{position:absolute;pointer-events:auto;transform:translate(-50%,-50%) rotate(-45deg);
+  width:28px;height:28px;display:grid;place-items:center;
+  border-radius:50% 50% 50% 3px;
+  background:var(--surface-warm);border:2px solid var(--pine);
+  box-shadow:var(--shadow-2);font-size:var(--fs-xs);font-weight:600;
+  color:var(--pine);cursor:pointer}
+.pin>span{transform:rotate(45deg);font-weight:600}
+.pin:hover,.pin.is-active{background:var(--action-bg);border-color:var(--action-bg);color:var(--action-fg)}
+.pin.is-verified{border-color:var(--ok);color:var(--ok)}
+.pin.is-verified:hover,.pin.is-verified.is-active{background:var(--action-bg);border-color:var(--action-bg);color:var(--action-fg)}
+.map-pill{position:absolute;z-index:4;left:50%;top:18px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:8px;padding:7px 14px;
+  background:var(--glass);border:1px solid var(--line);
+  border-radius:var(--r-pill);box-shadow:var(--shadow-2);font-size:var(--fs-xs)}
+.map-pill b{font-weight:600;color:var(--pine-text)}
+.map-pill span{color:var(--text-3)}
+.map-note{position:absolute;z-index:4;right:24px;top:18px;padding:5px 11px;
+  background:var(--glass);border:1px solid var(--line);
+  border-radius:var(--r-ctl);font-size:var(--fs-xs);color:var(--text-3)}
+/* 图例：暖纸卡片 + 令牌色，和底图/图钉/路线同一套视觉语言；桌面放右下但让开右侧 140px
+   竖栏（状态胶囊与看板娘常驻区，见上文注释），左侧 AI 对话面板也不会压到它 */
+.map-legend{position:absolute;z-index:4;right:140px;bottom:22px;min-width:136px;
+  padding:10px 12px 9px;background:var(--glass);border:1px solid var(--line-strong);
+  border-radius:var(--r-card);box-shadow:var(--shadow-2);font-size:var(--fs-xs);color:var(--text-2)}
+.map-legend .lg-t{font-size:10px;font-weight:600;letter-spacing:.12em;color:var(--pine-text);
+  margin-bottom:7px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.map-legend .lg-r{display:flex;align-items:center;gap:8px;line-height:1.85;white-space:nowrap}
+.map-legend i{display:inline-block;flex:0 0 auto;width:10px;height:10px;border-radius:50%}
+.map-legend i.pin-pending{background:var(--surface);border:1.6px solid var(--pine);
+  border-radius:2px;transform:rotate(45deg) scale(.88)}
+.map-legend i.pin-verified{background:var(--ok);border-radius:2px;transform:rotate(45deg) scale(.88)}
+.map-legend i.route{width:14px;height:0;border-top:2px dashed var(--clay);border-radius:0}
+.map-legend i.water{width:14px;height:9px;border-radius:3px;
+  background:var(--water-fill);border:1px solid var(--water-stroke)}
+/* SVG 示意底图缩放 / 归位控件（百度地图模式下整组隐藏） */
+.map-controls{position:absolute;z-index:6;right:24px;top:58px;display:flex;flex-direction:column;gap:6px}
+.map-stage.has-bmap .map-controls{display:none}
+.map-ctrl{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;
+  background:var(--surface);border:1px solid var(--line-strong);box-shadow:var(--shadow-2);
+  color:var(--text-2);font-size:18px;line-height:1;cursor:pointer;
+  transition:border-color .15s ease,color .15s ease,filter .15s ease}
+.map-ctrl:hover{border-color:var(--pine);color:var(--pine-text)}
+.map-ctrl:active{filter:brightness(.94)}
+.map-ctrl:disabled{opacity:.4;cursor:default;border-color:var(--line);color:var(--text-3)}
+.map-ctrl svg{width:16px;height:16px;display:block;pointer-events:none}
+.map-ctrl .bar{stroke:currentColor;stroke-width:2;stroke-linecap:round}
+/* 状态胶囊：待规划 / 待你定，计数实时，点击开抽屉（样式同设计稿 desktop.html .fabs/.fab） */
+.fabs{position:absolute;z-index:5;right:24px;bottom:176px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.fab{min-height:34px;padding:0 14px;border-radius:var(--r-pill);background:var(--surface);
+  border:1px solid var(--line-strong);box-shadow:var(--shadow-2);font-size:var(--fs-xs);
+  color:var(--text-2);cursor:pointer;transition:border-color .15s ease,color .15s ease,filter .15s ease}
+.fab b{margin-left:3px;font-weight:600}
+.fab:hover{border-color:var(--pine);color:var(--pine-text)}
+.fab.clay{background:var(--clay);border-color:var(--clay);color:#fff}
+.fab.clay:hover{filter:brightness(.93);border-color:var(--clay);color:#fff}
+/* 景点图层开关：开启态用松绿填充，与行程点位的纸白编号钉区分开 */
+.fab.on{background:var(--pine);border-color:var(--pine);color:#fff}
+.fab.on:hover{filter:brightness(.94);border-color:var(--pine);color:#fff}
+.fab.on b{color:#fff}
+.drawer-mask{position:fixed;inset:0;z-index:65;background:rgba(32,36,30,.28);display:none}
+.drawer-mask.open{display:block}
+.drawer{position:fixed;z-index:66;top:0;right:0;bottom:0;width:min(380px,92vw);
+  background:var(--surface-warm);border-left:1px solid var(--line);box-shadow:var(--shadow-3);
+  display:flex;flex-direction:column;transform:translateX(105%);visibility:hidden;
+  transition:transform .28s cubic-bezier(.16,1,.3,1),visibility .28s}
+.drawer.open{transform:none;visibility:visible}
+.drawer-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.drawer-head h2{font-size:var(--fs-md)}
+.drawer-head .x{margin-left:auto;width:26px;height:26px;display:grid;place-items:center;
+  border-radius:50%;color:var(--text-3);font-size:18px;line-height:1;cursor:pointer}
+.drawer-head .x:hover{background:var(--paper-2);color:var(--err)}
+.drawer-body{flex:1;min-height:0;overflow-y:auto;padding:6px 18px 18px;scrollbar-width:thin}
+.drawer-body::-webkit-scrollbar{width:6px}
+.drawer-body::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+.drawer-row{padding:12px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.drawer-row:last-child{border-bottom:0}
+.drawer-row .t{font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
+.drawer-row .m{font-size:var(--fs-xs);color:var(--text-3);line-height:1.6}
+.spot-card{position:absolute;z-index:6;right:140px;top:54px;
+  width:min(420px,calc(100vw - 48px));padding:12px 14px;background:var(--surface-warm);
+  border:1px solid var(--line-strong);border-radius:var(--r-card);box-shadow:var(--shadow-3);
+  display:none}
+.spot-card.open{display:block}
+.spot-card h3{font-size:var(--fs-sm);margin-bottom:4px}
+.spot-card p{font-size:var(--fs-xs);color:var(--text-3);line-height:1.6}
+.spot-card .x{position:absolute;right:8px;top:8px;color:var(--text-3);font-size:18px;line-height:1}
+
+/* ---------- AI 面板 ---------- */
+.ai-panel{position:absolute;z-index:6;left:24px;top:24px;bottom:24px;width:392px;
+  display:flex;flex-direction:column;min-height:0;background:var(--surface-warm);
+  border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-3)}
+.ai-head{display:flex;align-items:center;gap:8px;padding:12px 14px 8px;flex:0 0 auto;
+  cursor:move;user-select:none;touch-action:none}
+.ai-ava{width:40px;height:40px;flex:0 0 auto;overflow:hidden;border-radius:50%;
+  border:1px solid var(--pine-line);background:var(--pine-soft)}
+.ai-ava img{width:100%;height:100%;object-fit:cover;object-position:50% 12%}
+.ai-head .ai-ico{width:26px;height:26px;display:grid;place-items:center;border-radius:var(--r-ctl);
+  background:var(--pine-soft);color:var(--pine-text);font-size:15px}
+.ai-id{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.ai-id b{font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-id small{font-size:10px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-head .st{margin-left:auto;flex:0 0 auto;font-size:11px;padding:1px 7px;border-radius:var(--r-sm);
+  background:var(--surface);color:var(--text-3);border:1px dashed var(--line-strong)}
+.panel-reset{display:none;align-items:center;gap:3px;margin-left:8px;padding:1px 9px;
+  border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--surface);
+  color:var(--text-3);font-size:11px;cursor:pointer}
+.panel-reset:hover{border-color:var(--pine);color:var(--pine-text)}
+.ai-panel.is-moved .panel-reset{display:inline-flex}
+/* 收起态：对话 DOM 与草案状态全部保留，只是不绘制浮层。
+   地图本来就 inset:0 全宽，挡住它的是这块不透明面板，不是看板娘台词气泡。 */
+.panel-close{width:24px;height:24px;flex:0 0 auto;display:grid;place-items:center;padding:0;
+  border:1px solid var(--line-strong);border-radius:50%;background:var(--surface);
+  color:var(--text-3);font-size:15px;line-height:1;cursor:pointer}
+.panel-close:hover{border-color:var(--pine);color:var(--pine-text)}
+.ai-panel.collapsed{display:none}
+.panel-open{position:absolute;z-index:7;left:24px;top:24px;
+  display:inline-flex;align-items:center;gap:7px;padding:9px 14px;
+  border:1px solid var(--line-strong);border-radius:var(--r-pill);
+  background:var(--surface);color:var(--pine-text);box-shadow:var(--shadow-2);
+  font-size:var(--fs-xs);font-weight:600;cursor:pointer}
+.panel-open[hidden]{display:none}
+.panel-open:hover{border-color:var(--pine)}
+/* 拖动时透一点，能看见底下的地图点位 */
+.ai-panel.dragging,.daystrip.dragging{transition:none;opacity:.86}
+.ai-panel.dragging{box-shadow:var(--shadow-3)}
+.query-bar{display:flex;align-items:center;gap:8px;margin:0 14px 10px;padding:8px 10px;
+  background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-pill);
+  flex:0 0 auto;font-size:var(--fs-xs);cursor:text;transition:border-color .15s ease}
+.query-bar:hover{border-color:var(--pine)}
+.query-bar:focus-within{border-color:var(--pine);box-shadow:0 0 0 2px var(--pine-soft)}
+.query-bar .q-ico{color:var(--pine-text);font-size:13px;flex:0 0 auto}
+/* 搜索条自身就是输入框：点一下直接打字，回车发送，不再只是回显标签 */
+.query-bar input.txt{flex:1;min-width:0;width:100%;padding:0;background:transparent;border:0;
+  outline:0;font:inherit;color:var(--text-2);cursor:text}
+.query-bar input.txt::placeholder{color:var(--text-3)}
+.query-bar .x{width:20px;height:20px;display:grid;place-items:center;flex:0 0 auto;
+  border-radius:50%;color:var(--text-3);font-size:15px;line-height:1;cursor:pointer}
+.query-bar .x:hover{background:var(--paper-2);color:var(--err)}
+.thread{flex:1;min-height:0;overflow-y:auto;padding:0 14px 12px;scrollbar-width:thin}
+.thread::-webkit-scrollbar{width:6px}
+.thread::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+.msg{margin-bottom:12px}
+/* AI 消息身份：统一为立绘头像 + 游小满 / AI 生成，不再叠加品牌方印伪元素 */
+.msg.ai{position:relative}
+.msg.user{display:flex;justify-content:flex-end}
+.msg.user .bubble{max-width:88%;padding:8px 12px;background:var(--action-bg);color:var(--action-fg);
+  border-radius:12px 12px 3px 12px;font-size:var(--fs-sm);line-height:1.6}
+/* 设计稿 .msg-mascot .who：头像右侧的身份行，标明「AI 生成」而非人工核验结论 */
+.msg-who{display:flex;align-items:center;gap:6px;margin-bottom:5px;
+  font-size:var(--fs-xs);font-weight:600;color:var(--pine-text)}
+.msg-who span{font-weight:400;color:var(--text-3)}
+.msg-who .ava{width:26px;height:26px;flex:0 0 auto;overflow:hidden;border-radius:50%;
+  border:1px solid var(--pine-line);background:var(--pine-soft)}
+.msg-who .ava img{width:100%;height:100%;object-fit:cover;object-position:50% 12%}
+.ai-block{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  padding:12px;font-size:var(--fs-sm);color:var(--text-2);line-height:1.75}
+.ai-block + .ai-block{margin-top:8px}
+.ai-block p + p{margin-top:8px}
+.ai-block ul{list-style:disc;padding-left:18px;margin-top:6px}
+.ai-block li{margin:2px 0}
+.ai-block b{color:var(--ink)}
+.think{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:var(--fs-xs);
+  color:var(--text-3)}
+.think .ico{color:var(--pine-text);font-size:13px}
+.typing{display:inline-flex;align-items:center;gap:5px;padding:6px 2px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--text-3);font-style:normal;
+  animation:blink 1.2s infinite ease-in-out}
+.typing i:nth-child(2){animation-delay:.18s}
+.typing i:nth-child(3){animation-delay:.36s}
+@keyframes blink{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+.source{margin-top:8px}
+.source>button{display:flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--text-3)}
+.source>button:hover{color:var(--pine-text)}
+.source .body{display:none;margin-top:6px;padding:8px 10px;background:var(--surface-2);
+  border-radius:var(--r-ctl);font-size:var(--fs-xs);color:var(--text-3);line-height:1.65}
+.source.open .body{display:block}
+.source .body a{word-break:break-all}
+.remind{border-left:3px solid var(--clay);background:var(--clay-soft);
+  border-radius:0 var(--r-ctl) var(--r-ctl) 0;padding:10px 12px;font-size:var(--fs-sm)}
+.remind b{display:block;color:var(--clay);font-size:var(--fs-xs);margin-bottom:5px}
+.remind ol{list-style:decimal;padding-left:18px;color:var(--text-2)}
+.remind li{margin:3px 0}
+.checks{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.check{padding:8px 10px;border-radius:var(--r-ctl);font-size:var(--fs-xs);line-height:1.6;
+  background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn)}
+.check.high{background:var(--err-soft);border-color:var(--err-line);color:var(--err)}
+.check.low{background:var(--pine-soft);border-color:var(--pine-line);color:var(--pine-text)}
+.check b{display:block;font-size:11px;letter-spacing:.04em;margin-bottom:2px}
+.check span{display:block;color:var(--text-3);margin-top:2px}
+.qa{margin-top:10px}
+.qa .lbl{display:block;font-size:var(--fs-xs);color:var(--text-3);margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:28px;padding:0 10px;border:1px solid var(--line-strong);
+  border-radius:var(--r-ctl);background:var(--surface);font-size:var(--fs-xs);color:var(--text-2)}
+.chip:hover{border-color:var(--pine);color:var(--pine-text);background:var(--pine-soft)}
+.notice{margin-top:8px;padding:8px 10px;border-radius:var(--r-ctl);
+  background:var(--surface-2);border:1px solid var(--line);font-size:var(--fs-xs);color:var(--text-3)}
+.actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;
+  padding:0 12px;border-radius:var(--r-ctl);font-size:var(--fs-xs);font-weight:600;
+  border:1px solid transparent;white-space:nowrap}
+.btn-primary{background:var(--action-bg);color:var(--action-fg)}
+.btn-primary:hover{background:var(--action-bg-hover)}
+.btn-outline{border-color:var(--line-strong);color:var(--text-2);background:var(--surface)}
+.btn-outline:hover{border-color:var(--pine);color:var(--pine-text)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.composer{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px 14px 12px;
+  border-top:1px solid var(--line);flex:0 0 auto;background:var(--surface-warm);
+  border-radius:0 0 var(--r-lg) var(--r-lg)}
+.composer .input-row{display:flex;align-items:center;gap:8px}
+/* 固定操作行：DOM 里只有这一组按钮，显隐由草案状态控制，永不 append 到消息流 */
+.draft-actions{display:flex;gap:8px}
+.draft-actions[hidden]{display:none}
+.draft-actions .btn{flex:1}
+.composer .hint{padding:0;margin:0;line-height:1.5}
+.composer input{flex:1;min-width:0;height:38px;padding:0 12px;background:var(--surface);
+  border:1px solid var(--field-line);border-radius:var(--r-pill);outline:none;font-size:var(--fs-sm)}
+.composer input:focus{border-color:var(--clay);box-shadow:0 0 0 3px var(--clay-soft)}
+.composer input::placeholder{color:var(--muted-2)}
+.round{width:38px;height:38px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--text-2);font-size:16px}
+.round:hover{border-color:var(--pine);color:var(--pine-text)}
+.round.send{background:var(--action-bg);border-color:var(--action-bg);color:var(--action-fg)}
+.round.send:hover{background:var(--action-bg-hover)}
+.round:disabled{opacity:.5;cursor:not-allowed}
+/* 语音输入录音中：赤陶脉冲环，和主题令牌同源；prefers-reduced-motion 下退化为静态色 */
+.round.listening{background:var(--clay-soft);border-color:var(--clay);color:var(--clay);
+  animation:micPulse 1.2s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 var(--clay-soft)}50%{box-shadow:0 0 0 5px var(--clay-soft)}}
+@media (prefers-reduced-motion:reduce){.round.listening{animation:none;box-shadow:0 0 0 3px var(--clay-soft)}}
+.hint{padding:0 14px 8px;font-size:11px;color:var(--text-3);flex:0 0 auto}
+
+/* ---------- 底部横向日程卡 ---------- */
+/* 右侧留 140px 竖栏给状态胶囊与看板娘，日程条/点位卡不伸进去，避免互相遮盖 */
+.daystrip{position:absolute;z-index:5;left:440px;right:140px;bottom:22px;
+  display:flex;gap:10px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.daystrip:empty{display:none}
+.daystrip::-webkit-scrollbar{height:6px}
+.daystrip::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+.daystrip-grip{flex:0 0 auto;align-self:stretch;display:grid;place-items:center;width:22px;
+  background:var(--surface-warm);border:1px solid var(--line);border-radius:var(--r-card);
+  color:var(--muted-2);font-size:15px;line-height:1;cursor:grab;user-select:none;
+  touch-action:none;box-shadow:var(--shadow-2)}
+.daystrip-grip:hover{color:var(--pine-text);border-color:var(--pine-line)}
+.daystrip.dragging .daystrip-grip{cursor:grabbing}
+.day-card{flex:0 0 218px;background:var(--surface-warm);border:1px solid var(--line);
+  border-radius:var(--r-card);box-shadow:var(--shadow-2);overflow:hidden}
+.day-card .h{display:flex;align-items:center;gap:8px;padding:8px 11px;
+  background:var(--pine-soft);border-bottom:1px solid var(--pine-line)}
+.day-card .h b{font-size:var(--fs-xs);color:var(--pine-text)}
+.day-card .h span{font-size:11px;color:var(--text-3);margin-left:auto}
+.day-card ul{padding:4px 0}
+.day-card li{display:flex;flex-direction:column;gap:2px;padding:6px 11px;
+  font-size:var(--fs-xs);color:var(--text-2);cursor:pointer}
+.day-card li:hover{background:var(--pine-soft)}
+.day-card li .dn{display:flex;gap:7px;align-items:baseline}
+.day-card li i{font-style:normal;color:var(--clay);font-weight:600;flex:0 0 auto}
+.day-card li em{font-style:normal;color:var(--text-3);font-size:11px;line-height:1.5;
+  padding-left:18px;white-space:normal;word-break:break-word}
+.day-card .empty{padding:9px 11px;font-size:var(--fs-xs);color:var(--text-3)}
+/* 日程条末尾「添加景点」卡（问题清单 #10，对齐设计稿 desktop.html .daycard.add）：
+   虚线占位，点开候选抽屉挑地点让 AI 排入 */
+.day-card.add{display:grid;place-items:center;color:var(--text-3);font-size:var(--fs-sm);
+  border-style:dashed;cursor:pointer;min-height:96px}
+.day-card.add:hover{color:var(--pine-text);border-color:var(--pine);background:var(--pine-soft)}
+
+/* ---------- 行程视图 ---------- */
+.trips-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.trips-head h1{font-size:var(--fs-lg)}
+.trips-head .sub{font-size:var(--fs-xs);color:var(--text-3)}
+.trips-head .btn{margin-left:auto}
+.trip-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;align-content:start}
+.trip-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  padding:14px 16px;box-shadow:var(--shadow-1);display:flex;flex-direction:column;gap:8px}
+.trip-card h3{font-size:var(--fs-sm)}
+.trip-card .m{font-size:var(--fs-xs);color:var(--text-3)}
+.trip-card .acts{display:flex;gap:8px;margin-top:2px;flex-wrap:wrap}
+.trip-empty{max-width:520px;padding:28px 0;color:var(--text-3);font-size:var(--fs-sm)}
+.trip-empty b{display:block;color:var(--ink);font-size:var(--fs-md);margin-bottom:6px}
+
+/* ---------- 保存对话框 ---------- */
+.mask{position:fixed;inset:0;z-index:20;background:rgba(32,36,30,.42);display:none}
+.mask.open{display:block}
+.dialog{position:fixed;z-index:21;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(420px,calc(100vw - 32px));background:var(--surface-warm);
+  border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-3);
+  padding:20px;display:none}
+.dialog.open{display:block}
+.dialog h2{font-size:var(--fs-lg);margin-bottom:4px}
+.dialog .sub{font-size:var(--fs-xs);color:var(--text-3);margin-bottom:16px}
+.dialog label{display:block;font-size:var(--fs-xs);color:var(--text-3);margin:10px 0 5px}
+.dialog input{width:100%;height:38px;padding:0 11px;background:var(--surface);
+  border:1px solid var(--field-line);border-radius:var(--r-ctl);outline:none;font-size:var(--fs-sm)}
+.dialog input:focus{border-color:var(--clay);box-shadow:0 0 0 3px var(--clay-soft)}
+.dialog .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.dialog .err{font-size:var(--fs-xs);color:var(--err);margin-top:10px;min-height:18px}
+.toast{position:fixed;z-index:30;left:50%;bottom:28px;transform:translate(-50%,14px);
+  padding:9px 16px;background:var(--ink);color:var(--surface-warm);
+  border-radius:var(--r-pill);font-size:var(--fs-xs);box-shadow:var(--shadow-3);
+  opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- 动效 ---------- */
+@keyframes pop{from{opacity:.72;transform:translateY(6px)}to{opacity:1;transform:none}}
+.msg{animation:pop .2s ease-out}
+@keyframes routePulse{0%,100%{stroke-opacity:.85}50%{stroke-opacity:.25}}
+.map-stage.rerouting .route{animation:routePulse .9s ease-in-out 2}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
+}
+
+/* ---------- 富内容卡片（搬自 chat.html 的结构化行程卡 / 候选 / 补问 / 天气 / 景点 / 投票） ---------- */
+/* ---------- 结构化行程卡（助手富内容）---------- */
+.plan{
+  border:1px solid var(--line); border-radius:var(--r-card);
+  background:var(--surface); box-shadow:var(--shadow-1); overflow:hidden;
+}
+.plan-head{
+  display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2);
+  padding:var(--sp-3) var(--sp-4); background:var(--surface-2);
+  border-bottom:1px solid var(--line);
+}
+.plan-title{font-size:var(--fs-sm); font-weight:600;}
+.plan-tag{
+  font-size:var(--fs-xs); font-weight:600; color:var(--primary);
+  background:var(--primary-soft); border:1px solid var(--primary-line);
+  border-radius:var(--r-pill); padding:1px var(--sp-2);
+}
+.day{
+  display:flex; gap:var(--sp-3); padding:var(--sp-3) var(--sp-4);
+  border-bottom:1px solid var(--line);
+}
+.day:last-child{border-bottom:0;}
+.day-no{
+  flex:0 0 auto; width:34px; height:22px; border-radius:var(--r-sm);
+  display:grid; place-items:center; background:var(--primary-soft);
+  color:var(--primary); font-size:var(--fs-xs); font-weight:700;
+}
+.day-txt{min-width:0;}
+.day-txt b{display:block; font-size:var(--fs-sm); font-weight:600; line-height:1.5;}
+.day-txt span{display:block; font-size:var(--fs-xs); color:var(--text-2); line-height:1.6; margin-top:1px;}
+.plan-foot{
+  padding:var(--sp-2) var(--sp-4) var(--sp-3);
+  font-size:var(--fs-xs); color:var(--text-3); background:var(--surface-2);
+}
+/* 编排层收敛：次要候选、检查项、投票明细默认折叠，点开才占屏 */
+.fold-btn{
+  display:block; width:100%; text-align:left; cursor:pointer;
+  border:0; border-top:1px solid var(--line); background:var(--surface);
+  color:var(--primary); font-size:var(--fs-xs); font-weight:600;
+  padding:var(--sp-2) var(--sp-4);
+}
+.fold-btn:hover{background:var(--primary-soft);}
+.fold-btn:focus-visible{outline:2px solid var(--primary); outline-offset:-2px;}
+.fold-body[hidden]{display:none;}
+.plan-empty{padding:var(--sp-3) var(--sp-4); font-size:var(--fs-xs); color:var(--text-2);}
+.day-meta{color:var(--text-3);}
+/* 设计稿的草案摘要：松绿底四行，不用长段落把结论埋在明细里 */
+.draft-mini{padding:10px 12px;border-radius:var(--r-ctl);
+  background:var(--pine-soft);border:1px solid var(--pine-line)}
+.draft-mini .r{display:flex;justify-content:space-between;gap:10px;
+  padding:3px 0;font-size:var(--fs-xs);color:var(--text-2)}
+.draft-mini .r b{color:var(--pine-text);font-weight:600;text-align:right}
+.draft-mini-tip{margin-top:6px;padding-top:6px;border-top:1px solid var(--pine-line);
+  font-size:11px;line-height:1.6;color:var(--text-3);text-align:left}
+
+/* ---------- 候选景点（真实知识库结果）---------- */
+.cands{
+  border:1px solid var(--line); border-radius:var(--r-card);
+  background:var(--surface); box-shadow:var(--shadow-1); overflow:hidden;
+}
+.cands-head{
+  padding:var(--sp-2) var(--sp-4); background:var(--surface-2);
+  border-bottom:1px solid var(--line);
+  font-size:var(--fs-xs); font-weight:600; color:var(--text-2);
+}
+/* 面板只有 392px 宽：标题和长票价说明并排会各自被挤成竖条，
+   截图里「杭州西湖风景名… / 杭州市·5A景区·评分…」就是这么来的。
+   改成上下两行，名称完整显示，元信息整段换行。 */
+.cand{
+  display:block; padding:var(--sp-2) var(--sp-4); border-bottom:1px solid var(--line);
+}
+.cand:last-child{border-bottom:0;}
+.cand b{display:block; font-size:var(--fs-sm); font-weight:600; line-height:1.5;}
+.cand span{display:block; font-size:var(--fs-xs); color:var(--text-2);
+  line-height:1.6; margin-top:2px; min-width:0; overflow-wrap:anywhere;}
+
+/* ---------- 待补信息（结构化补问）---------- */
+.qacard{
+  border:1px solid var(--primary-line); border-radius:var(--r-card);
+  background:var(--primary-soft); overflow:hidden;
+}
+.qacard-head{
+  padding:var(--sp-2) var(--sp-4); border-bottom:1px solid var(--primary-line);
+  font-size:var(--fs-xs); font-weight:600; color:var(--primary);
+}
+.qacard-row{padding:var(--sp-2) var(--sp-4); border-bottom:1px solid var(--primary-line);}
+.qacard-row:last-child{border-bottom:0;}
+.qacard-q{font-size:var(--fs-sm); color:var(--ink); line-height:1.6;}
+.qacard-h{font-size:var(--fs-xs); color:var(--text-2); line-height:1.6; margin-top:1px;}
+
+/* ---------- 只说了一个地名时的补充选项（点一次提交，不逐条追问）---------- */
+.opts{
+  border:1px solid var(--line); border-radius:var(--r-card);
+  background:var(--surface); box-shadow:var(--shadow-1); overflow:hidden;
+}
+.opts-head{
+  display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2);
+  padding:var(--sp-2) var(--sp-4); background:var(--surface-2);
+  border-bottom:1px solid var(--line);
+  font-size:var(--fs-xs); font-weight:600; color:var(--text-2);
+}
+.opts-body{padding:var(--sp-3) var(--sp-4); display:flex; flex-direction:column; gap:var(--sp-3);}
+.opt-label{
+  display:block; margin-bottom:6px;
+  font-size:var(--fs-xs); font-weight:600; color:var(--text-2);
+}
+.opt-label .req{color:var(--err);}
+.opt-row{display:flex; flex-wrap:wrap; gap:var(--sp-2);}
+.opt{
+  padding:6px var(--sp-3); border:1px solid var(--line-strong); border-radius:var(--r-pill);
+  background:var(--surface); color:var(--ink);
+  font-size:var(--fs-sm); line-height:1.5; cursor:pointer;
+  transition:border-color .15s, background .15s, color .15s;
+}
+.opt:hover{border-color:var(--primary-line); background:var(--primary-soft); color:var(--primary);}
+.opt[aria-pressed="true"]{
+  border-color:var(--action-bg); background:var(--action-bg); color:var(--action-fg); font-weight:600;
+}
+.opts-foot{
+  display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap;
+  padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--line); background:var(--surface-2);
+}
+.opt-go{
+  flex:0 0 auto; padding:6px var(--sp-4);
+  border:1px solid var(--action-bg); border-radius:var(--r-ctl);
+  background:var(--action-bg); color:var(--action-fg); font-size:var(--fs-sm); font-weight:600; cursor:pointer;
+  transition:background .15s, border-color .15s;
+}
+.opt-go:hover{background:var(--primary-hover); border-color:var(--primary-hover);}
+.opt-go:disabled{
+  background:var(--surface); border-color:var(--line-strong); color:var(--text-3); cursor:not-allowed;
+}
+.opts-tip{font-size:var(--fs-xs); color:var(--text-3); line-height:1.5;}
+.intake-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3);}
+.intake-grid label{display:block;font-size:var(--fs-xs);font-weight:600;color:var(--text-2);}
+.intake-grid input,.intake-grid select,.intake-grid textarea{
+  width:100%;margin-top:5px;padding:7px 9px;border:1px solid var(--line-strong);
+  border-radius:var(--r-ctl);background:var(--surface);font-size:var(--fs-sm);}
+.intake-grid textarea{min-height:58px;resize:vertical;}
+.intake-grid .wide{grid-column:1/-1;}
+.guide-full{margin:0;padding:var(--sp-3) var(--sp-4);white-space:pre-wrap;overflow-wrap:anywhere;
+  color:var(--text-2);font:inherit;font-size:var(--fs-xs);line-height:1.65;}
+@media(max-width:560px){.intake-grid{grid-template-columns:1fr}.intake-grid .wide{grid-column:auto}}
+/* 日历选择器：日期用原生控件点，不用手打 YYYY-MM-DD */
+.opt-date{
+  padding:5px var(--sp-2); border:1px solid var(--line-strong);
+  border-radius:var(--r-ctl); background:var(--surface); color:var(--ink);
+  font-size:var(--fs-sm); font-family:inherit;
+}
+.opt-date:focus{outline:2px solid var(--primary-line); outline-offset:1px; border-color:var(--action-bg);}
+/* 卡片里混排的只读提示行（遇到没有对应控件的补问项时降级成文字） */
+.opts-body .qacard-q{font-size:var(--fs-sm); color:var(--ink);}
+.opts-body .qacard-h{font-size:var(--fs-xs); color:var(--text-2); margin-top:2px;}
+/* 不想选天数时的出口：只看候选景点 */
+.opt-skip{
+  flex:0 0 auto; margin-left:auto;
+  border:0; border-bottom:1px solid var(--line-strong); background:transparent;
+  color:var(--text-2); font-size:var(--fs-xs); line-height:1.5;
+  padding:2px 0; cursor:pointer;
+}
+.opt-skip:hover{color:var(--primary); border-bottom-color:var(--primary-line);}
+.opt-skip:disabled{color:var(--text-3); border-bottom-color:var(--line); cursor:not-allowed;}
+
+/* ---------- 草案检查：高危提示用边框与文字双重信号 ---------- */
+.warn{
+  padding:var(--sp-2) var(--sp-3); border-radius:var(--r-ctl);
+  font-size:var(--fs-xs); line-height:1.6;
+  border-left:3px solid var(--line-strong); background:var(--surface-2); color:var(--text-2);
+}
+.warn.high{border-left-color:var(--err); background:#fef2f2; color:#991b1b;}
+.warn.med{border-left-color:#b45309; background:#fffbeb; color:#92400e;}
+/* 设计稿 .check：主结论一行、建议小字一行，不用全角竖线把两句糊成一行 */
+.warn b{display:block; font-weight:600; color:inherit}
+.warn .sug{display:block; margin-top:3px; opacity:.82}
+
+/* ---------- 天气 / 景点这类小表格：数据是查回来的，排版只求一眼读完 ---------- */
+.wx{border:1px solid var(--line); border-radius:var(--r-card); overflow:hidden; background:var(--surface);}
+.wx-h{
+  padding:var(--sp-2) var(--sp-3); background:var(--surface-2);
+  border-bottom:1px solid var(--line); font-size:var(--fs-xs); color:var(--text-2);
+}
+.wx-row{
+  display:grid; grid-template-columns:64px minmax(0,1fr) auto; gap:var(--sp-2);
+  align-items:center; padding:var(--sp-2) var(--sp-3); border-top:1px solid var(--line);
+  font-size:var(--fs-sm);
+}
+.wx-row:first-of-type{border-top:0;}
+.wx-row .d{color:var(--text-2); font-size:var(--fs-xs); font-variant-numeric:tabular-nums;}
+.wx-row .t{color:var(--text-2); font-size:var(--fs-xs); text-align:right; font-variant-numeric:tabular-nums;}
+/* 景点卡专用：392px 面板里三列会把长票价挤成竖条、名称被截成半句。
+   改成「名称 + 评分 / 票价整段」两行；票价原文可 hover 查看全文。 */
+.places .wx-row{grid-template-columns:minmax(0,1fr) auto; align-items:start; row-gap:4px;}
+.places .wx-row .d{grid-column:1; grid-row:1; color:var(--text);
+  font-size:var(--fs-sm); font-variant-numeric:normal; line-height:1.45;}
+.places .wx-row .d .sub{display:block; margin-top:2px; color:var(--text-3); font-size:var(--fs-xs);}
+.places .wx-row .rate{grid-column:2; grid-row:1; justify-self:end; color:var(--primary);
+  font-size:var(--fs-xs); white-space:nowrap; padding-top:2px;}
+.places .wx-row .t{grid-column:1 / -1; grid-row:2; text-align:left;
+  white-space:normal; word-break:break-word; line-height:1.45;}
+.places .wx-row .t.unknown{color:var(--text-3);}
+.places .wx-row .t .tk-badge{
+  display:inline-block; margin-right:4px; padding:0 4px; border-radius:3px;
+  font-size:10px; line-height:1.5; vertical-align:1px;
+  color:var(--text-3); border:1px solid var(--line);
+}
+.places .wx-row .t .tk-badge.ok{color:var(--primary); border-color:var(--primary);}
+.route .route-sum{padding:8px 12px 2px; font-size:var(--fs-sm); line-height:1.5;}
+.route .route-step{display:flex; gap:8px; padding:5px 12px; border-top:1px solid var(--line); align-items:baseline;}
+.route .route-step .route-ix{flex:1 1 auto; min-width:0; font-size:var(--fs-xs); color:var(--text-2); line-height:1.5;}
+.route .route-step .route-meta{flex:0 0 auto; font-size:var(--fs-xs); color:var(--text-3); white-space:nowrap;}
+/* 评价数可点开：说明评分来源，并给地图官方评论页入口（评论正文不在本系统） */
+.places .wx-row .d .sub .review-toggle{
+  border:0; background:none; padding:0; margin:0; cursor:pointer;
+  color:var(--primary); font:inherit; text-decoration:underline; text-underline-offset:2px;
+}
+.places .review-panel{
+  padding:var(--sp-2) var(--sp-3); border-top:1px solid var(--line);
+  background:var(--surface-2); font-size:var(--fs-xs); color:var(--text-2); line-height:1.6;
+}
+.places .review-panel[hidden]{display:none;}
+.places .review-panel .rp-line{color:var(--text);}
+.places .review-panel .rp-note{color:var(--text-3);}
+.places .review-panel a{
+  display:inline-block; margin-top:var(--sp-1); color:var(--primary);
+  text-decoration:underline; text-underline-offset:2px;
+}
+.places .wx-link{padding:var(--sp-1) var(--sp-3); font-size:var(--fs-xs); color:var(--primary);}
+.places .wx-link a{color:inherit; text-decoration:underline; text-underline-offset:2px;}
+.wx-tip{
+  padding:var(--sp-2) var(--sp-3); border-top:1px solid var(--line);
+  background:var(--surface-2); font-size:var(--fs-xs); color:var(--text-3);
+}
+
+/* ---------- 评委投票 ---------- */
+.vote{border:1px solid var(--line); border-radius:var(--r-card); overflow:hidden; background:var(--surface);}
+.vote-h{
+  padding:var(--sp-2) var(--sp-3); background:var(--surface-2);
+  border-bottom:1px solid var(--line); font-size:var(--fs-xs); color:var(--text-2);
+}
+.vote-win{
+  padding:var(--sp-2) var(--sp-3); font-size:var(--fs-sm); font-weight:600;
+  color:var(--primary); background:var(--primary-soft);
+}
+.vote-row{
+  display:grid; grid-template-columns:56px minmax(0,1fr); gap:var(--sp-2);
+  align-items:center; padding:var(--sp-2) var(--sp-3); border-top:1px solid var(--line);
+  font-size:var(--fs-sm);
+}
+.vote-row:first-of-type{border-top:0;}
+.vote-row .d{color:var(--text-2); font-size:var(--fs-xs); font-variant-numeric:tabular-nums;}
+.vote-tip{
+  padding:var(--sp-2) var(--sp-3); border-top:1px solid var(--line);
+  background:var(--surface-2); font-size:var(--fs-xs); color:var(--text-3);
+}
+
+
+/* ============================================================
+   购票辅助 · 严格按 design/ticket.html 落地
+   旧 ticket-assistant.html 的整套绿主题已删除：它自带 --green / --bg /
+   --fs-* 覆盖全局令牌，正是设计稿开篇点名的「色调漂移」。
+   本区只用 tokens.css 语义变量（--pine 主操作 / --ok 已核验 /
+   --warn 提示 / --err 风险 / --clay 仅决断），不出现脱离色板的色值。
+   ============================================================ */

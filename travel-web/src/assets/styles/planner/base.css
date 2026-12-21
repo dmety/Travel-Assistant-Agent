@@ -1,0 +1,191 @@
+
+:root {
+  color-scheme: light;
+  --paper:#F7F4EE; --paper-2:#EFEAE0; --paper-3:#E7E0D2; --surface-warm:#FCFAF5;
+  --ink:#20241E; --text:#20241E; --text-2:#4A4F46; --text-3:#6E6A5E; --muted-2:#8A8577;
+  --line:#DED7C9; --line-strong:#C4BAA6; --field-line:#9C9282;
+  --pine:#1E4A3E; --pine-hover:#163A30; --pine-soft:#E4EDE7; --pine-line:#BBD0C4;
+  --pine-text:#1E4A3E;
+  --clay:#B4542A; --clay-soft:#F6E8DF; --clay-line:#E3C4B1;
+  --ok:#2E6B52; --ok-soft:#E7F0EA; --warn:#8A6212; --warn-soft:#F8EFDC;
+  --warn-line:#E8D6AE; --err:#A03A2C; --err-soft:#F8E7E3; --err-line:#E8C6BE;
+  /* 示意底图与图例的水面色；百度矢量样式已不再写 water 规则（本版本会刷坏水面填充层），矢量水面走百度默认蓝 */
+  --water-fill:#AECDE0; --water-stroke:#84AEC8;
+  --surface:#FFFFFF; --surface-2:#EFEAE0; --bg:var(--paper);
+  --glass:rgba(252,250,245,.96);
+  --action-bg:var(--pine); --action-fg:#FFFFFF; --action-bg-hover:var(--pine-hover);
+  /* blocks 搬来的样式用 --primary 命名，这里做一层别名，避免两套命名并存 */
+  --primary:var(--pine); --primary-hover:var(--pine-hover);
+  --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
+  --fs-xs:12px; --fs-sm:14px; --fs-md:16px; --fs-lg:20px; --fs-xl:25px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px; --sp-8:32px;
+  --r-sm:3px; --r-ctl:6px; --r-card:10px; --r-lg:16px; --r-pill:999px;
+  --shadow-1:0 1px 2px rgba(46,42,32,.06),0 1px 3px rgba(46,42,32,.05);
+  --shadow-2:0 4px 14px rgba(46,42,32,.08),0 2px 4px rgba(46,42,32,.04);
+  --shadow-3:0 18px 48px rgba(46,42,32,.12),0 6px 12px rgba(46,42,32,.05);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+}
+
+/* ---------- 深色：纸换成夜里的墨，绿与陶土提亮一档保住对比度 ---------- */
+html[data-theme="dark"] {
+    --paper:#171A16; --paper-2:#1F231D; --paper-3:#262B23; --surface-warm:#1C2019;
+    --ink:#E8E4D8; --text:#E8E4D8; --text-2:#C6C1B2; --text-3:#9A9484; --muted-2:#7E7969;
+    --line:#333A31; --line-strong:#47503F; --field-line:#5A6455;
+    --pine:#4E8C72; --pine-hover:#5C9C81; --pine-soft:#22332C; --pine-line:#3E5C4F;
+    --pine-text:#9ACDB4;
+    --clay:#D9805A; --clay-soft:#33231B; --clay-line:#4E3628;
+    --ok:#6FAF93; --ok-soft:#1F2E27; --warn:#D8A85C; --warn-soft:#2E2519;
+    --warn-line:#4A3A22; --err:#E08C7C; --err-soft:#33201C; --err-line:#4E302A;
+    --water-fill:#1C3446; --water-stroke:#2A4C66;
+    --surface:#212620; --surface-2:#242A23; --bg:var(--paper);
+    --glass:rgba(28,32,25,.94);
+    --action-bg:#2F6B57; --action-fg:#F2F7F3; --action-bg-hover:#38795F;
+    --primary:var(--pine); --primary-hover:var(--pine-hover);
+    --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
+    --shadow-1:0 1px 2px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.34);
+    --shadow-2:0 4px 14px rgba(0,0,0,.46),0 2px 4px rgba(0,0,0,.30);
+    --shadow-3:0 18px 48px rgba(0,0,0,.56),0 6px 12px rgba(0,0,0,.36);
+}
+@media (prefers-color-scheme:dark) {
+  html:not([data-theme="light"]) {
+    --paper:#171A16; --paper-2:#1F231D; --paper-3:#262B23; --surface-warm:#1C2019;
+    --ink:#E8E4D8; --text:#E8E4D8; --text-2:#C6C1B2; --text-3:#9A9484; --muted-2:#7E7969;
+    --line:#333A31; --line-strong:#47503F; --field-line:#5A6455;
+    --pine:#4E8C72; --pine-hover:#5C9C81; --pine-soft:#22332C; --pine-line:#3E5C4F;
+    --pine-text:#9ACDB4;
+    --clay:#D9805A; --clay-soft:#33231B; --clay-line:#4E3628;
+    --ok:#6FAF93; --ok-soft:#1F2E27; --warn:#D8A85C; --warn-soft:#2E2519;
+    --warn-line:#4A3A22; --err:#E08C7C; --err-soft:#33201C; --err-line:#4E302A;
+    --water-fill:#1C3446; --water-stroke:#2A4C66;
+    --surface:#212620; --surface-2:#242A23; --bg:var(--paper);
+    --glass:rgba(28,32,25,.94);
+    --action-bg:#2F6B57; --action-fg:#F2F7F3; --action-bg-hover:#38795F;
+    --primary:var(--pine); --primary-hover:var(--pine-hover);
+    --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
+    --shadow-1:0 1px 2px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.34);
+    --shadow-2:0 4px 14px rgba(0,0,0,.46),0 2px 4px rgba(0,0,0,.30);
+    --shadow-3:0 18px 48px rgba(0,0,0,.56),0 6px 12px rgba(0,0,0,.36);
+  }
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+/* 应用壳：整页不滚动，滚动只发生在内部视图（票务与行程各自 overflow:auto） */
+html,body{height:100%;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);
+  font-size:var(--fs-sm);line-height:1.7;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{margin:0;font-weight:600;line-height:1.4;letter-spacing:-.015em}
+p{margin:0} ul,ol{margin:0;padding:0;list-style:none}
+a{color:var(--pine-text);text-decoration:none} a:hover{color:var(--pine-hover)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--clay);outline-offset:2px}
+svg{display:block;max-width:100%}
+svg.ico{width:1em;height:1em;display:inline-block;vertical-align:-.15em;flex:0 0 auto;
+  fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap}
+
+/* ---------- 顶栏：品牌 + 视图切换 + 身份，不做菜单栏 ---------- */
+.topbar{height:60px;display:flex;align-items:center;gap:14px;padding:0 24px;
+  background:var(--surface-warm);border-bottom:1px solid var(--line);position:relative;z-index:10}
+.brand{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.seal{width:32px;height:32px;flex:0 0 auto}
+.seal svg{width:100%;height:100%}
+.brand b{font-size:var(--fs-md);font-weight:600;letter-spacing:.02em}
+.brand small{display:block;font-size:var(--fs-xs);color:var(--text-3);line-height:1.2}
+.top-sep{width:1px;height:24px;background:var(--line);flex:0 0 auto}
+.vtabs{display:flex;gap:2px;padding:3px;background:var(--paper-2);
+  border:1px solid var(--line);border-radius:var(--r-pill);flex:0 0 auto}
+.vtabs button{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 12px;
+  border-radius:var(--r-pill);font-size:var(--fs-xs);color:var(--text-3)}
+.vtabs button:hover{color:var(--ink)}
+.vtabs button[aria-selected="true"]{background:var(--surface);color:var(--pine-text);
+  font-weight:600;box-shadow:var(--shadow-1)}
+.trip-name{font-size:var(--fs-sm);font-weight:600;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:240px}
+.trip-meta{font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.who{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--text-2)}
+.who .dot{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;
+  background:var(--pine-soft);color:var(--pine-text);font-weight:600}
+/* 设计稿 .avatars：行程成员头像叠放，首字母代替真人头像 */
+.avatars{display:flex;align-items:center;margin-left:2px}
+.avatars i{width:24px;height:24px;margin-left:-6px;display:grid;place-items:center;
+  border-radius:50%;background:var(--pine-soft);border:2px solid var(--surface-warm);
+  color:var(--pine);font-style:normal;font-size:11px;font-weight:600}
+.avatars i:first-child{margin-left:0}
+.avatars i.owner{background:var(--action-bg);border-color:var(--action-fg);color:var(--action-fg)}
+.tbtn{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;
+  border:1px solid var(--line-strong);border-radius:var(--r-ctl);
+  font-size:var(--fs-xs);color:var(--text-2);background:var(--surface)}
+.tbtn:hover{border-color:var(--pine);color:var(--pine-text)}
+.tbtn.primary{background:var(--action-bg);border-color:var(--action-bg);color:var(--action-fg)}
+.tbtn.primary:hover{background:var(--action-bg-hover);border-color:var(--action-bg-hover)}
+.tbtn:disabled{opacity:.5;cursor:not-allowed}
+.iconbtn{width:30px;height:30px;display:grid;place-items:center;border-radius:var(--r-ctl);
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--text-2);font-size:14px}
+.iconbtn:hover{border-color:var(--pine);color:var(--pine-text)}
+
+/* ---------- 视图容器 ---------- */
+.workspace{position:relative;height:calc(100vh - 60px);overflow:hidden}
+.view{position:absolute;inset:0}
+.view[hidden]{display:none}
+#viewPlan{overflow:hidden}
+
+/* ---------- 业务视图：全宽自适应 + 撑满高度 ----------
+   design/*.html 里的 .browser/.board{max-width:1180px;margin:0 auto} 是展示稿
+   为「模拟一个浏览器窗口」套的外壳，不是真实产品的版心。SPA 工作台本身就在
+   浏览器里，再夹一层 1180 版心会把内容锁成大屏中间一小条，两侧与底部整片留白。
+   这里改为：横向只留统一 gutter、铺满可用宽度；纵向让知识库 / 行程编辑面板
+   flex:1 吃掉剩余高度，长列表在各自面板内滚动，不再用固定 max-height 截断。
+   .workspace 是 overflow:hidden，视图必须各自可滚动，否则协作投票板、
+   知识库列表的长内容会被裁掉且滚不到。规划视图是整幅地图，故意铺满。
+   注意：给 ID 写 display 会盖过 .view[hidden]（ID 优先级更高），所以一律用
+   :not([hidden]) 并给可切换的容器补 [hidden] 显式覆盖。 */
+#viewTicket,#viewTrips,#viewCollab,#viewKb,#viewFood{overflow:auto;padding:22px 28px 32px}
+#viewTicket{background:var(--bg)}
+#viewFood{background:var(--bg)}
+#viewTrips:not([hidden]),#viewKb:not([hidden]){display:flex;flex-direction:column}
+/* 行程列表是变长内容：容器自己滚动，不用 flex 把网格压扁导致卡片被裁 */
+#tripsBox{flex:1 1 auto;min-height:0;overflow-y:auto}
+/* 知识库 / 行程编辑面板占满剩余高度，滚动交给面板内部各栏 */
+#tripWorkstation,#kbBox{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#tripsBox[hidden],#tripWorkstation[hidden]{display:none}
+#kbBox>.kb,#tripWorkstation>.it{flex:1 1 auto;min-height:0}
+
+/* ---------- 美食视图（Agent FOOD_RECOMMEND · 真实接口，无数据空占位）---------- */
+.fd-wrap{width:100%}
+.fd-form{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 18px;
+  padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.fd-form input{flex:1;min-width:200px;margin:0}
+.fd-note{font-size:var(--fs-xs);color:var(--text-3);line-height:1.7;margin:0 0 16px}
+.fd-note.err{color:var(--err)}
+.fd-advice{padding:14px 16px;border-radius:var(--r-card);background:var(--pine-soft);
+  border:1px solid var(--pine-line);color:var(--text-2);font-size:var(--fs-sm);line-height:1.8;margin-bottom:16px}
+.fd-advice .who{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--pine-text);margin-bottom:6px}
+.fd-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media (max-width:900px){.fd-grid{grid-template-columns:1fr}}
+.fd-rest{border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);
+  padding:14px 16px;box-shadow:var(--shadow-1)}
+.fd-rest .rh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.fd-rest .rh .nm{font-size:var(--fs-md);font-weight:600;color:var(--ink)}
+.fd-rest .rh .sp{margin-left:auto}
+.fd-rest .row{font-size:var(--fs-xs);color:var(--text-2);margin:4px 0}
+.fd-rest .star{color:var(--gold,#C08A2E);letter-spacing:1px}
+.fd-rest .rating{font-weight:600;color:var(--ok)}
+.fd-rest .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.fd-tag{font-size:var(--fs-xs);padding:2px 8px;border-radius:var(--r-pill);
+  border:1px solid var(--line);color:var(--text-3);background:var(--paper-2)}
+.fd-tag.rec{border-color:var(--pine-line);background:var(--pine-soft);color:var(--pine-text)}
+.fd-tag.st-verified{border-color:var(--ok-line);background:var(--ok-soft);color:var(--ok)}
+.fd-tag.st-pending{border-color:#E4C4AE;background:var(--clay-soft);color:var(--clay)}
+.fd-empty{padding:36px 20px;text-align:center;color:var(--text-3);font-size:var(--fs-sm)}
+/* 灵感层特色菜：对话里那套「先说当地吃什么」的线索，落到卡片上方 */
+.fd-hints{padding:10px 12px;margin:10px 0 14px;background:var(--clay-soft);
+  border:1px solid #E4C4AE;border-radius:var(--r-card)}
+.fd-h-t{font-size:var(--fs-xs);font-weight:600;color:var(--clay);margin-bottom:7px}
+.fd-h-list{display:flex;gap:6px;flex-wrap:wrap}
+.fd-h-chip{font-size:var(--fs-xs);padding:3px 10px;border-radius:var(--r-pill);
+  background:var(--surface);border:1px solid var(--line-strong);color:var(--text-2)}
+

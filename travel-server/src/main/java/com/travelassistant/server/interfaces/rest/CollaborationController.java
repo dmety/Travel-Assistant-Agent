@@ -48,9 +48,14 @@ public class CollaborationController {
   }
 
   /** 修改记录，默认最近 50 条，{@code limit} 上限 200。 */
+  public record ChangeView(String id, String itineraryId, String actor, java.time.Instant at,
+      String section, String summary, long version, boolean restorable) {}
+
   @GetMapping("/changelog")
-  public List<ChangeEntry> changelog(@AuthenticationPrincipal UserDetails user,
+  public List<ChangeView> changelog(@AuthenticationPrincipal UserDetails user,
       @PathVariable String id, @RequestParam(defaultValue = "50") int limit) {
-    return service.changes(id, user.getUsername(), Math.min(Math.max(limit, 1), 200));
+    return service.changes(id, user.getUsername(), Math.min(Math.max(limit, 1), 200))
+        .stream().map(c -> new ChangeView(c.id(), c.itineraryId(), c.actor(), c.at(), c.section(),
+            c.summary(), c.version(), c.content() != null)).toList();
   }
 }

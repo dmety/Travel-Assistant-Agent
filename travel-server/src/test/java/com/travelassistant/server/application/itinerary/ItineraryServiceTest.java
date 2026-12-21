@@ -68,6 +68,26 @@ class ItineraryServiceTest {
     return archived ? it.withArchived(true) : it;
   }
 
+  @Test
+  void createWithDailyRejectsDuplicateIdsBeforeSaving() {
+    var activity = new com.travelassistant.server.domain.itinerary.DailyActivity(
+        "same", null, "公园", null, null);
+    var day = new com.travelassistant.server.domain.itinerary.DailySchedule(
+        null, java.time.LocalDate.of(2026, 12, 22), null, List.of(activity, activity));
+    assertThatThrownBy(() -> service.createWithDaily(OWNER, "测试", Plan.empty(), List.of(day), null))
+        .isInstanceOf(InvalidItineraryException.class);
+    verify(store, never()).save(any());
+  }
+
+  @Test
+  void createWithDailyReusesRequestKey() {
+    String key = java.util.UUID.randomUUID().toString();
+    Itinerary first = service.createWithDaily(OWNER, "测试", Plan.empty(), List.of(), key);
+    when(store.findById(first.id())).thenReturn(Optional.of(first));
+    assertThat(service.createWithDaily(OWNER, "测试", Plan.empty(), List.of(), key)).isEqualTo(first);
+    verify(store).save(first);
+  }
+
   private static Stream<Arguments> decisions() {
     return Stream.of(
         // 身份, 板块, 已归档, 版本偏移, 期望异常（null = 应当成功）
@@ -105,10 +125,10 @@ class ItineraryServiceTest {
     if (expected == null) {
       Itinerary updated = write(section, user, version);
       assertThat(updated.version()).as("成功的写入必须把版本推进一步").isEqualTo(it.version() + 1);
-      verify(store).save(updated);
+      verify(store).saveVersioned(updated, updated.version() - 1);
     } else {
       assertThatThrownBy(() -> write(section, user, version)).isInstanceOf(expected);
-      verify(store, never()).save(any());
+      verify(store, never()).saveVersioned(any(), org.mockito.ArgumentMatchers.anyLong());
     }
   }
 
@@ -119,7 +139,7 @@ class ItineraryServiceTest {
 
     assertThatThrownBy(() -> service.updatePlan("missing", OWNER, Plan.empty(), 1))
         .isInstanceOf(ItineraryNotFoundException.class);
-    verify(store, never()).save(any());
+    verify(store, never()).saveVersioned(any(), org.mockito.ArgumentMatchers.anyLong());
   }
 
   @Test
@@ -133,7 +153,7 @@ class ItineraryServiceTest {
           .as("板块 %s 漏掉了权限校验", section)
           .isInstanceOf(ItineraryForbiddenException.class);
     }
-    verify(store, never()).save(any());
+    verify(store, never()).saveVersioned(any(), org.mockito.ArgumentMatchers.anyLong());
   }
 
   @Test

@@ -1,0 +1,167 @@
+/* 票务视图强制浅色：设计稿 design/ticket.html 是浅色纸面稿，无论整站主题深浅，
+   本视图都用设计稿那一套浅色令牌，保证「和设计稿一模一样」。只作用于 #viewTicket，
+   不污染其他视图。令牌值取自 tokens.css :root 第一版色板。 */
+#viewTicket{
+  color-scheme:light;
+  --paper:#F7F4EE; --paper-2:#EFEAE0; --paper-3:#E7E0D2; --surface-warm:#FCFAF5;
+  --ink:#20241E; --text:#20241E; --text-2:#4A4F46; --text-3:#6E6A5E; --muted-2:#8A8577;
+  --line:#DED7C9; --line-strong:#C4BAA6; --field-line:#9C9282;
+  --pine:#1E4A3E; --pine-hover:#163A30; --pine-soft:#E4EDE7; --pine-line:#BBD0C4; --pine-text:#1E4A3E;
+  --clay:#B4542A; --clay-soft:#F6E8DF; --clay-line:#E3C4B1;
+  --ok:#2E6B52; --ok-soft:#E7F0EA; --ok-line:#BBD0C4;
+  --warn:#8A6212; --warn-soft:#F8EFDC; --warn-line:#E8D6AE;
+  --err:#A03A2C; --err-soft:#F8E7E3; --err-line:#E8C6BE;
+  --surface:#FFFFFF; --surface-2:#EFEAE0; --bg:var(--paper);
+  --action-bg:var(--pine); --action-fg:#FFFFFF; --action-bg-hover:var(--pine-hover);
+  --primary:var(--pine); --primary-hover:var(--pine-hover);
+  --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
+  --shadow-1:0 1px 2px rgba(46,42,32,.06),0 1px 3px rgba(46,42,32,.05);
+  --shadow-2:0 4px 14px rgba(46,42,32,.08),0 2px 4px rgba(46,42,32,.04);
+}
+/* 问题清单：票务视图原样写死浅色，切深色时其他视图变夜墨、唯独票务还是纸白，割裂。
+   现补深色覆盖：令牌值取自全站 html[data-theme=dark] 同一套夜墨色板；浅色那一套保持不动，
+   设计稿观感在浅色下不变，深色下随站点一起变暗。两种深色触发写法与主壳一致。 */
+html[data-theme="dark"] #viewTicket{
+  color-scheme:dark;
+  --paper:#171A16; --paper-2:#1F231D; --paper-3:#262B23; --surface-warm:#1C2019;
+  --ink:#E8E4D8; --text:#E8E4D8; --text-2:#C6C1B2; --text-3:#9A9484; --muted-2:#7E7969;
+  --line:#333A31; --line-strong:#47503F; --field-line:#5A6455;
+  --pine:#4E8C72; --pine-hover:#5C9C81; --pine-soft:#22332C; --pine-line:#3E5C4F; --pine-text:#9ACDB4;
+  --clay:#D9805A; --clay-soft:#33231B; --clay-line:#4E3628;
+  --ok:#6FAF93; --ok-soft:#1F2E27; --ok-line:#3E5C4F;
+  --warn:#D8A85C; --warn-soft:#2E2519; --warn-line:#4A3A22;
+  --err:#E08C7C; --err-soft:#33201C; --err-line:#4E302A;
+  --surface:#212620; --surface-2:#242A23; --bg:var(--paper);
+  --action-bg:#2F6B57; --action-fg:#F2F7F3; --action-bg-hover:#38795F;
+  --primary:var(--pine); --primary-hover:var(--pine-hover);
+  --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
+  --shadow-1:0 1px 2px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.34);
+  --shadow-2:0 4px 14px rgba(0,0,0,.46),0 2px 4px rgba(0,0,0,.30);
+}
+@media (prefers-color-scheme:dark){
+  html:not([data-theme="light"]) #viewTicket{
+    color-scheme:dark;
+    --paper:#171A16; --paper-2:#1F231D; --paper-3:#262B23; --surface-warm:#1C2019;
+    --ink:#E8E4D8; --text:#E8E4D8; --text-2:#C6C1B2; --text-3:#9A9484; --muted-2:#7E7969;
+    --line:#333A31; --line-strong:#47503F; --field-line:#5A6455;
+    --pine:#4E8C72; --pine-hover:#5C9C81; --pine-soft:#22332C; --pine-line:#3E5C4F; --pine-text:#9ACDB4;
+    --clay:#D9805A; --clay-soft:#33231B; --clay-line:#4E3628;
+    --ok:#6FAF93; --ok-soft:#1F2E27; --ok-line:#3E5C4F;
+    --warn:#D8A85C; --warn-soft:#2E2519; --warn-line:#4A3A22;
+    --err:#E08C7C; --err-soft:#33201C; --err-line:#4E302A;
+    --surface:#212620; --surface-2:#242A23; --bg:var(--paper);
+    --action-bg:#2F6B57; --action-fg:#F2F7F3; --action-bg-hover:#38795F;
+    --primary:var(--pine); --primary-hover:var(--pine-hover);
+    --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
+    --shadow-1:0 1px 2px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.34);
+    --shadow-2:0 4px 14px rgba(0,0,0,.46),0 2px 4px rgba(0,0,0,.30);
+  }
+}
+/* 兜底：票务视图里带 hidden 的子块（购票头/加载条/票价/渠道/建议）必须真正不绘制。
+   这些块自带 display:flex/grid，会盖过 UA 默认的 [hidden]{display:none}，导致没数据时
+   仍露出半初始化的「购票辅助」死栏。此规则把它们强制收起，空态只剩一句提示。 */
+#viewTicket [hidden]{display:none!important}
+/* 加载 / 空 / 失败三态都要像一张明确的「状态卡片」，而不是一行淡色小字；
+   加载未完成前绝不显示「没有景点」这类结论。 */
+#viewTicket #tkEmptyState{max-width:640px;padding:18px 20px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-1);color:var(--text-2)}
+#viewTicket #tkEmptyState>b{display:block;font-size:var(--fs-md);margin-bottom:8px}
+#viewTicket #tkEmptyState>span{display:block;line-height:1.8}
+#viewTicket .tk-loading{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:14px 16px;border:1px solid var(--pine-line);border-radius:var(--r-card);background:var(--pine-soft);color:var(--pine);font-size:var(--fs-md);font-weight:var(--w-strong,600)}
+#viewTicket .tk-loadbar{position:relative;flex:0 0 auto;width:104px;height:6px;border-radius:3px;background:var(--surface);border:1px solid var(--pine-line);overflow:hidden}
+#viewTicket .tk-loadbar::after{content:"";position:absolute;inset:0;width:42%;border-radius:3px;background:var(--pine);animation:tkSlide 1.1s ease-in-out infinite}
+@keyframes tkSlide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){#viewTicket .tk-loadbar::after{animation:none;width:100%;opacity:.6}}
+#viewTicket .tk-empty-list{margin-top:10px;font-size:var(--fs-xs);color:var(--text-3);line-height:1.8}
+#viewTicket .tk-empty-list b{display:block;color:var(--text-2);margin-bottom:2px}
+/* 未核验票价的景点：一人一行 + 购票/位置入口，不再是干巴巴一列名字 */
+#viewTicket #tkEmptyList{width:100%;max-width:560px}
+#viewTicket .tk-spot-links{margin-top:12px;width:100%;max-width:560px;text-align:left}
+#viewTicket .tk-spot-links>b{display:block;font-size:var(--fs-xs);color:var(--text-2);margin-bottom:8px}
+#viewTicket .tk-spot-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  flex-wrap:wrap;padding:8px 10px;margin-bottom:6px;font-size:var(--fs-xs);
+  border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--surface-2)}
+#viewTicket .tk-spot-name{color:var(--ink);font-weight:600;min-width:0;overflow-wrap:anywhere}
+#viewTicket .tk-spot-acts{display:flex;gap:6px;flex-wrap:wrap}
+#viewTicket .tk-spot-acts a{text-decoration:none;white-space:nowrap}
+#viewTicket .tk-spot-note{margin-top:8px;font-size:11px;color:var(--text-3);line-height:1.6}
+/* 左右留白由视图版心统一提供，避免票务比其他三个视图再缩进 22px、切页时内容跳动 */
+#viewTicket .tk{padding:0}
+#viewTicket .tk-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#viewTicket .tk-head .seal{width:30px;height:30px;flex:0 0 auto}
+#viewTicket .tk-head .seal svg{width:100%;height:100%;display:block}
+#viewTicket .tk-head h2{font-size:var(--fs-lg);margin:0;font-weight:var(--w-strong,600);color:var(--ink)}
+#viewTicket .tk-head .sub{font-size:var(--fs-xs);color:var(--text-3);margin-top:2px}
+#viewTicket .tk-head .sp,#viewTicket .tk-card .ch .sp,#viewTicket .tk-detail-h .sp{margin-left:auto}
+#viewTicket .tk-head select{max-width:190px;font-size:var(--fs-xs);padding:6px 8px;border:1px solid var(--field-line);border-radius:var(--r-ctl);background:var(--surface);color:var(--ink)}
+#viewTicket .price-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
+#viewTicket .price{padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+#viewTicket .price .lab{font-size:var(--fs-xs);color:var(--text-3)}
+#viewTicket .price .val{font-size:var(--fs-xl);font-weight:var(--w-strong,600);color:var(--ink);margin-top:4px;font-variant-numeric:tabular-nums}
+#viewTicket .price .note{font-size:var(--fs-xs);color:var(--text-3);margin-top:4px}
+#viewTicket .tk-cols{display:grid;grid-template-columns:1fr 1fr;
+  gap:16px;margin-top:8px;align-items:stretch}
+#viewTicket .tk-card{border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-1)}
+#viewTicket .tk-card .ch{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);font-size:var(--fs-sm);font-weight:var(--w-strong,600);color:var(--ink)}
+#viewTicket .tk-card .cb{padding:12px 14px}
+#viewTicket .tk-card .ch .tag{margin-left:auto}
+#viewTicket .chan,#viewTicket .station{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:var(--fs-sm)}
+#viewTicket .station{padding:9px 0}
+#viewTicket .chan:last-child,#viewTicket .station:last-child{border-bottom:0}
+#viewTicket .chan .nm{font-size:var(--fs-sm);font-weight:var(--w-strong,600);color:var(--pine);text-decoration:none}
+#viewTicket .station .nm{font-size:var(--fs-sm);font-weight:var(--w-strong,600);color:var(--ink)}
+#viewTicket .chan .meta,#viewTicket .station .meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:2px}
+#viewTicket .chan .sp,#viewTicket .station .sp{margin-left:auto}
+#viewTicket .station .dot{width:8px;height:8px;border-radius:50%;background:var(--pine);flex:0 0 auto}
+#viewTicket .tk-empty{font-size:var(--fs-xs);color:var(--text-3);line-height:1.7;padding:6px 0}
+#viewTicket .advice{padding:14px;border-radius:var(--r-card);background:var(--pine-soft);border:1px solid var(--pine-line);font-size:var(--fs-sm);line-height:1.8;color:var(--text-2)}
+#viewTicket .advice .who{font-size:var(--fs-xs);color:var(--pine);font-weight:var(--w-strong,600);margin-bottom:6px}
+#viewTicket .advice b{color:var(--pine-hover)}
+#viewTicket .mt{margin-top:16px}
+/* 移动端购票详情：严格按设计稿第二屏 .m-price / 白名单 / .advice / 复制链接 */
+#viewTicket dialog#tkDetail{border:1px solid var(--line-strong);border-radius:var(--r-lg,14px);background:var(--surface);color:var(--ink);max-width:420px;width:calc(100% - 32px);padding:18px}
+#viewTicket dialog#tkDetail::backdrop{background:rgba(32,36,30,.35)}
+#viewTicket dialog#tkRecordDialog{border:1px solid var(--line-strong);border-radius:var(--r-lg,14px);background:var(--surface);color:var(--ink);max-width:480px;width:calc(100% - 32px);padding:18px}
+#viewTicket dialog#tkRecordDialog::backdrop{background:rgba(32,36,30,.35)}
+#viewTicket .tk-record-grid{display:grid;grid-template-columns:1fr;gap:6px;margin:14px 0}
+#viewTicket .tk-record-grid label{font-size:var(--fs-xs);font-weight:var(--w-strong,600);color:var(--text-2)}
+#viewTicket .tk-record-grid input{width:100%;padding:8px 10px;border:1px solid var(--field-line);border-radius:var(--r-ctl);background:var(--surface);color:var(--ink);margin-bottom:8px}
+#viewTicket .tk-detail-h{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+#viewTicket .tk-detail-h b{font-size:var(--fs-md)}
+#viewTicket dialog#tkDetail .m-price{display:flex;gap:8px;flex-wrap:wrap}
+#viewTicket dialog#tkDetail .m-price .p{padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-ctl);flex:1;min-width:86px}
+#viewTicket dialog#tkDetail .m-price .p .l{font-size:var(--fs-xs);color:var(--text-3)}
+#viewTicket dialog#tkDetail .m-price .p .v{font-size:var(--fs-md);font-weight:var(--w-strong,600);font-variant-numeric:tabular-nums}
+@media (max-width:760px){
+  #viewTicket .tk{padding:0}
+  #viewTicket .price-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #viewTicket .tk-cols{grid-template-columns:1fr}
+}
+
+/* ---------- 深色下把「当文字用的绿」提亮，按钮仍然是深底白字 ---------- */
+html[data-theme="dark"] a,
+html[data-theme="dark"] .map-pill b,
+html[data-theme="dark"] .pin,
+html[data-theme="dark"] .day-card .h b,
+html[data-theme="dark"] .plan-tag,
+html[data-theme="dark"] .fold-btn,
+html[data-theme="dark"] .vote-win,
+html[data-theme="dark"] .qacard-head,
+html[data-theme="dark"] .chip:hover,
+html[data-theme="dark"] .source>button:hover,
+html[data-theme="dark"] .check.low,
+html[data-theme="dark"] .ai-head .ai-ico{color:var(--pine-text)}
+@media (prefers-color-scheme:dark){
+  html:not([data-theme="light"]) a,
+  html:not([data-theme="light"]) .map-pill b,
+  html:not([data-theme="light"]) .pin,
+  html:not([data-theme="light"]) .day-card .h b,
+  html:not([data-theme="light"]) .plan-tag,
+  html:not([data-theme="light"]) .fold-btn,
+  html:not([data-theme="light"]) .vote-win,
+  html:not([data-theme="light"]) .qacard-head,
+  html:not([data-theme="light"]) .chip:hover,
+  html:not([data-theme="light"]) .source>button:hover,
+  html:not([data-theme="light"]) .check.low,
+  html:not([data-theme="light"]) .ai-head .ai-ico{color:var(--pine-text)}
+}
+

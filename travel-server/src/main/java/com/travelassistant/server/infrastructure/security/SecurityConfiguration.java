@@ -74,7 +74,8 @@ public class SecurityConfiguration {
                 // 同样必须登录后才能访问；它们不在白名单里，由 .anyRequest().authenticated() 拦截。
                 "/chat.html", "/ticket-assistant.html", "/api-console.html",
                 "/", "/login", "/app", "/login.html", "/app.html", "/index.html", "/favicon.ico",
-                "/planner.html", "/planner",
+                "/api-console", "/food", "/mobile", "/settings", "/demo",
+                "/planner.html", "/planner", "/demo.html",
                 // 本轮新增网页端页面：页面本身公开，页内 /api/** 仍由 authenticated() 拦截
                 // （同 planner.html 模式：未登录打开页面，JS 读到 401 再跳登录）。
                 "/mobile.html", "/settings.html", "/food.html",
@@ -87,7 +88,7 @@ public class SecurityConfiguration {
                 // mobile 等页引用，mascot-widget.js 是挂到 planner/settings/food 的浮动
                 // 看板娘脚本。这些资源若不放行，未登录页面会 401 导致样式与脚本加载失败、
                 // 页面渲染崩坏（实测 401 会让 settings 主题控件截断、看板娘不出现）。
-                "/tokens.css", "/components.css", "/mascot-widget.js")
+                "/tokens.css", "/components.css", "/mascot-widget.js", "/assets/**")
             .permitAll()
             .anyRequest().authenticated())
 

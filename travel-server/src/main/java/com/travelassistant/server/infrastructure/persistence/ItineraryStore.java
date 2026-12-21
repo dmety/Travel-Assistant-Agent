@@ -57,6 +57,11 @@ public class ItineraryStore {
     return List.copyOf(items);
   }
 
+  public List<Itinerary> findForUser(String user) {
+    return findAll().stream().filter(it -> it.owner().equals(user)
+        || it.members().stream().anyMatch(m -> m.username().equals(user))).toList();
+  }
+
   /**
    * 落盘保存（按 id 存在则替换）。写入期间持有锁，保证文件最终一致。
    *
@@ -70,6 +75,13 @@ public class ItineraryStore {
     updated.add(itinerary);
     write(updated);
     items = updated;
+  }
+
+  public synchronized void saveVersioned(Itinerary itinerary, long expectedVersion) {
+    long current = findById(itinerary.id()).map(Itinerary::version).orElse(-1L);
+    if (current != expectedVersion)
+      throw new com.travelassistant.server.application.itinerary.VersionConflictException(current);
+    save(itinerary);
   }
 
   public synchronized void delete(String id) {

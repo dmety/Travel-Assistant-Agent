@@ -67,7 +67,7 @@ public class ItineraryController {
   @PostMapping
   public ResponseEntity<Itinerary> create(@AuthenticationPrincipal UserDetails user,
       @Valid @RequestBody CreateItineraryRequest req) {
-    Itinerary it = service.create(me(user), req.title(), req.plan());
+    Itinerary it = service.createWithDaily(me(user), req.title(), req.plan(), req.dailySchedules(), req.requestKey());
     return ResponseEntity.created(URI.create("/api/itineraries/" + it.id())).body(it);
   }
 
@@ -87,6 +87,21 @@ public class ItineraryController {
   @GetMapping("/{id}")
   public Itinerary get(@AuthenticationPrincipal UserDetails user, @PathVariable String id) {
     return service.get(id, me(user));
+  }
+
+  @PostMapping("/{id}/restore/{revision}")
+  public Itinerary restore(@AuthenticationPrincipal UserDetails user, @PathVariable String id,
+      @PathVariable long revision, @RequestParam long version) {
+    return service.restore(id, me(user), revision, version);
+  }
+
+  /** 同一版本的工作台数据，读取权限由行程服务检查。 */
+  @GetMapping("/{id}/workstation")
+  public Map<String, Object> workstation(@AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+    Itinerary it = service.get(id, me(user));
+    return Map.of("itinerary", it,
+        "analysis", com.travelassistant.server.domain.budget.BudgetCalculator.analyze(it, null),
+        "checks", budgetService.check(it));
   }
 
   @DeleteMapping("/{id}")
@@ -168,6 +183,18 @@ public class ItineraryController {
     return ResponseEntity.ok().header("X-Version", Long.toString(version)).body(service.getExpenses(id, me(user)));
   }
 
+  @PostMapping("/{id}/expenses")
+  public Itinerary appendExpense(@AuthenticationPrincipal UserDetails user, @PathVariable String id,
+      @RequestParam long version, @RequestBody Expense expense) {
+    return service.appendExpense(id, me(user), expense, version);
+  }
+
+  @DeleteMapping("/{id}/expenses/{expenseId}")
+  public Itinerary deleteExpense(@AuthenticationPrincipal UserDetails user, @PathVariable String id,
+      @PathVariable String expenseId, @RequestParam long version) {
+    return service.deleteExpense(id, me(user), expenseId, version);
+  }
+
   @PutMapping("/{id}/expenses")
   public ResponseEntity<Itinerary> updateExpenses(@AuthenticationPrincipal UserDetails user,
       @PathVariable String id, @RequestParam long version, @RequestBody List<Expense> expenses) {
@@ -220,7 +247,7 @@ public class ItineraryController {
   public ResponseEntity<Itinerary> appendActivity(@AuthenticationPrincipal UserDetails user,
       @PathVariable String id, @RequestParam long version, @RequestBody ActivityRequest req) {
     return ResponseEntity.ok(service.appendActivity(id, me(user), req.date(), req.title(),
-        req.location(), req.note(), version));
+        req.location(), req.note(), req.startTime(), req.endTime(), version));
   }
 
   /**

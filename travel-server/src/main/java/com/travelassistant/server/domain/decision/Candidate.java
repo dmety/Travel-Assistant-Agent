@@ -25,7 +25,8 @@ public record Candidate(
     @JsonProperty("attractionId") String attractionId,
     @JsonProperty("note") String note,
     @JsonProperty("proposedBy") String proposedBy,
-    @JsonProperty("createdAt") Instant createdAt) {
+    @JsonProperty("createdAt") Instant createdAt,
+    @JsonProperty("voteDeadline") Instant voteDeadline) {
 
   /** 名称长度上限。 */
   public static final int MAX_NAME = 80;
@@ -35,6 +36,15 @@ public record Candidate(
   @JsonCreator
   public Candidate {
     kind = (kind == null) ? CandidateKind.ATTRACTION : kind;
+  }
+
+  public Candidate(String id, String itineraryId, CandidateKind kind, String name, String city,
+      String attractionId, String note, String proposedBy, Instant createdAt) {
+    this(id, itineraryId, kind, name, city, attractionId, note, proposedBy, createdAt, null);
+  }
+
+  public Candidate withDeadline(Instant deadline) {
+    return new Candidate(id, itineraryId, kind, name, city, attractionId, note, proposedBy, createdAt, deadline);
   }
 
   public static Candidate create(String itineraryId, CandidateKind kind, String name, String city,

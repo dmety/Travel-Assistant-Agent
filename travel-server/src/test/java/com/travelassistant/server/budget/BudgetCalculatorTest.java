@@ -34,6 +34,51 @@ import org.junit.jupiter.api.Test;
 @DisplayName("预算计算规则（纯单元）")
 class BudgetCalculatorTest {
 
+  @Test
+  void knowledgeChecksUseVerifiedHoursAndFlagReservationUncertainty() {
+    var store = org.mockito.Mockito.mock(com.travelassistant.server.infrastructure.persistence.AttractionStore.class);
+    var place = org.mockito.Mockito.mock(com.travelassistant.server.domain.attraction.Attraction.class);
+    org.mockito.Mockito.when(store.available()).thenReturn(true);
+    org.mockito.Mockito.when(store.findByName("博物馆")).thenReturn(List.of(place));
+    org.mockito.Mockito.when(place.name()).thenReturn("博物馆");
+    org.mockito.Mockito.when(place.openTimeStatus()).thenReturn("verified");
+    org.mockito.Mockito.when(place.openTime()).thenReturn("09:00-17:00");
+    org.mockito.Mockito.when(place.description()).thenReturn("请提前预约");
+    var activity = new com.travelassistant.server.domain.itinerary.DailyActivity("a", null, "博物馆", null, null,
+        java.time.LocalTime.of(8,0), java.time.LocalTime.of(10,0));
+    var itinerary = trip(Plan.empty(), List.of()).withDaily(List.of(new DailySchedule("d", DAY, null, List.of(activity))));
+    var checks = new com.travelassistant.server.application.budget.ScheduleKnowledgeChecks(store)
+        .enrich(itinerary, BudgetCalculator.check(itinerary));
+    assertThat(checks.warnings()).extracting(CheckWarning::code)
+        .contains("OUTSIDE_OPEN_TIME", "RESERVATION_REVIEW");
+    org.mockito.Mockito.when(place.openTimeStatus()).thenReturn("unverified");
+    checks = new com.travelassistant.server.application.budget.ScheduleKnowledgeChecks(store)
+        .enrich(itinerary, BudgetCalculator.check(itinerary));
+    assertThat(checks.warnings()).extracting(CheckWarning::code).doesNotContain("OUTSIDE_OPEN_TIME");
+  }
+
+  @Test
+  void flagsRepeatedPlacesDenseDaysAndUnreachableTransfers() {
+    var a = new com.travelassistant.server.domain.itinerary.DailyActivity("1", null, "公园", "公园", null,
+        java.time.LocalTime.of(9,0), java.time.LocalTime.of(10,0));
+    var b = new com.travelassistant.server.domain.itinerary.DailyActivity("2", null, "博物馆", "博物馆", null,
+        java.time.LocalTime.of(10,15), java.time.LocalTime.of(11,0));
+    var transport = new com.travelassistant.server.domain.itinerary.Transport("t", "车", "公园", "博物馆",
+        DAY, "10:05", "10:30", null, null, null);
+    var day = new DailySchedule("d", DAY, null, List.of(a,b,a,a,a,a));
+    var trip = trip(Plan.empty(), List.of()).withDaily(List.of(day)).withTransports(List.of(transport));
+    assertThat(BudgetCalculator.check(trip).warnings()).extracting(CheckWarning::code)
+        .contains("DENSE_DAY", "REPEATED_PLACE", "TRANSPORT_GAP");
+    var valid = new com.travelassistant.server.domain.itinerary.Transport("t", "车", "公园", "博物馆",
+        DAY, "10:05", "10:10", null, null, null);
+    var invalid = new com.travelassistant.server.domain.itinerary.Transport("t", "车", "公园", "博物馆",
+        DAY, "不详", "不详", null, null, null);
+    var simple = trip.withDaily(List.of(new DailySchedule("d", DAY, null, List.of(a,b))))
+        .withTransports(List.of(valid,invalid));
+    assertThat(BudgetCalculator.check(simple).warnings()).extracting(CheckWarning::code)
+        .doesNotContain("TRANSPORT_GAP", "DENSE_DAY", "REPEATED_PLACE");
+  }
+
   private static final LocalDate DAY = LocalDate.of(2026, 11, 10);
 
   private static Expense cost(String id, String category, String amount, String currency) {

@@ -75,6 +75,59 @@ public class ItineraryService {
     return it;
   }
 
+  /** 恢复历史业务内容，保留当前成员、权限和归档状态，并产生新版本。 */
+  public Itinerary restore(String id, String user, long revision, long expectedVersion) {
+    return inWriteLock(id, () -> {
+      Itinerary current = requireExists(id);
+      requireOwner(current, user);
+      requireNotArchived(current);
+      checkVersion(current, expectedVersion);
+      var entry = collaboration.findChanges(id, CollaborationStore.MAX_CHANGES_PER_ITINERARY)
+          .stream().filter(c -> c.version() == revision && c.content() != null)
+          .findFirst().orElseThrow(() -> new InvalidItineraryException("该版本没有可恢复的内容"));
+      var content = entry.content();
+      validatePlanPeriod(content.plan());
+      var daily = prepareDaily(current, content.dailySchedules());
+      var restored = new Itinerary(current.id(), current.owner(), current.title(), current.version() + 1,
+          current.createdAt(), java.time.Instant.now(), current.members(), content.plan(), daily,
+          content.transports(), content.lodgings(), content.expenses(), current.archived(), current.archivedAt());
+      store.saveVersioned(restored, expectedVersion);
+      changeLog.record(id, user, "RESTORE", "恢复版本 v" + revision, restored.version());
+      return restored;
+    });
+  }
+
+  /** 在首次写入前校验完整安排；同一用户的重试键复用同一行程。 */
+  public Itinerary createWithDaily(String owner, String title, Plan plan,
+      List<DailySchedule> daily, String requestKey) {
+    if (title == null || title.isBlank()) throw new InvalidItineraryException("行程标题不能为空");
+    validatePlanPeriod(plan);
+    String id;
+    if (requestKey == null || requestKey.isBlank()) {
+      id = ids.next();
+    } else {
+      try { java.util.UUID.fromString(requestKey); }
+      catch (IllegalArgumentException e) { throw new InvalidItineraryException("保存请求编号无效"); }
+      id = java.util.UUID.nameUUIDFromBytes((owner + ":" + requestKey)
+          .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
+    return inWriteLock(id, () -> {
+      var existing = store.findById(id);
+      if (existing.isPresent()) {
+        if (!existing.get().owner().equals(owner)) throw new ItineraryForbiddenException();
+        return existing.get();
+      }
+      Itinerary initial = Itinerary.create(id, owner, title.trim(), plan);
+      List<DailySchedule> filled = prepareDaily(initial, daily);
+      Itinerary result = new Itinerary(initial.id(), initial.owner(), initial.title(), initial.version(),
+          initial.createdAt(), initial.updatedAt(), initial.members(), initial.plan(), filled,
+          initial.transports(), initial.lodgings(), initial.expenses(), initial.archived(), initial.archivedAt());
+      store.save(result);
+      changeLog.record(id, owner, "ITINERARY", "创建行程「" + result.title() + "」", result.version());
+      return result;
+    });
+  }
+
   public List<Itinerary> listForUser(String user) {
     return listForUser(user, null);
   }
@@ -87,7 +140,7 @@ public class ItineraryService {
    *                 {@code false} 只看未归档
    */
   public List<Itinerary> listForUser(String user, Boolean archived) {
-    return store.findAll().stream()
+    return store.findForUser(user).stream()
         .filter(it -> isParticipant(it, user))
         .filter(it -> archived == null || it.archived() == archived)
         .toList();
@@ -126,7 +179,7 @@ public class ItineraryService {
         return it;
       }
       Itinerary updated = it.withArchived(true);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "ARCHIVE", "归档行程（转为只读）", updated.version());
       return updated;
     });
@@ -141,7 +194,7 @@ public class ItineraryService {
         return it;
       }
       Itinerary updated = it.withArchived(false);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "ARCHIVE", "取消归档，恢复可编辑", updated.version());
       return updated;
     });
@@ -162,7 +215,7 @@ public class ItineraryService {
       validatePlanPeriod(plan);
       // 生成版本加一的新行程，保存后单独记录修改摘要。
       Itinerary updated = it.withPlan(plan);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "PLAN", describePlanChange(it.plan(), plan), updated.version());
       return updated;
     });
@@ -177,6 +230,16 @@ public class ItineraryService {
       Itinerary it = requireExists(id);
       requireEdit(it, user, Section.DAILY);
       checkVersion(it, version);
+      List<DailySchedule> filled = prepareDaily(it, daily);
+      Itinerary updated = it.withDaily(filled);
+      store.saveVersioned(updated, it.version());
+      changeLog.record(id, user, "DAILY", "更新每日安排：" + filled.size() + " 天 / "
+          + countActivities(filled) + " 项", updated.version());
+      return updated;
+    });
+  }
+
+  private List<DailySchedule> prepareDaily(Itinerary it, List<DailySchedule> daily) {
       List<DailySchedule> filled = fillIds(daily, "每日安排", DailySchedule::id, (d, nid) -> {
         List<DailyActivity> acts = fillIds(d.activities(), "每日安排中的安排项", DailyActivity::id,
             (a, aid) -> new DailyActivity(aid, a.time(), a.title(), a.location(), a.note(),
@@ -196,12 +259,15 @@ public class ItineraryService {
         }
       }
       validateActivityTimes(filled);
-      Itinerary updated = it.withDaily(filled);
-      store.save(updated);
-      changeLog.record(id, user, "DAILY", "更新每日安排：" + filled.size() + " 天 / "
-          + countActivities(filled) + " 项", updated.version());
-      return updated;
-    });
+    var activityIds = new java.util.HashSet<String>();
+    var dayIds = new java.util.HashSet<String>();
+    for (DailySchedule day : filled) {
+      if (day.id().isBlank() || !dayIds.add(day.id())) throw new InvalidItineraryException("每日安排编号重复或为空");
+      for (DailyActivity activity : day.activities())
+        if (activity.id().isBlank() || !activityIds.add(activity.id()))
+          throw new InvalidItineraryException("活动编号重复或为空");
+    }
+    return filled;
   }
 
   public List<Transport> getTransports(String id, String user) {
@@ -218,7 +284,7 @@ public class ItineraryService {
           nid, t.mode(), t.from(), t.to(), t.date(), t.departTime(), t.arriveTime(),
           t.flightNo(), t.seat(), t.note()));
       Itinerary updated = it.withTransports(filled);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "TRANSPORT", "更新交通：" + filled.size() + " 段",
           updated.version());
       return updated;
@@ -238,7 +304,7 @@ public class ItineraryService {
           nid, l.name(), l.address(), l.checkIn(), l.checkOut(), l.roomType(), l.note()));
       validateLodgingPeriods(filled);
       Itinerary updated = it.withLodgings(filled);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "LODGING", "更新住宿：" + filled.size() + " 处",
           updated.version());
       return updated;
@@ -249,16 +315,54 @@ public class ItineraryService {
     return get(id, user).expenses();
   }
 
+  public Itinerary appendExpense(String id, String user, Expense expense, long version) {
+    if (expense == null) throw new InvalidItineraryException("费用不能为空");
+    return inWriteLock(id, () -> {
+      Itinerary current = requireExists(id);
+      requireEdit(current, user, Section.EXPENSE);
+      checkVersion(current, version);
+      var list = new ArrayList<>(current.expenses());
+      list.add(new Expense(null, expense.category(), expense.amount(), expense.currency(), expense.date(),
+          expense.note(), expense.actual(), expense.paidBy(), expense.sharedWith()));
+      return updateExpenses(id, user, list, version);
+    });
+  }
+
+  public Itinerary deleteExpense(String id, String user, String expenseId, long version) {
+    return inWriteLock(id, () -> {
+      Itinerary current = requireExists(id);
+      requireEdit(current, user, Section.EXPENSE);
+      checkVersion(current, version);
+      var list = new ArrayList<>(current.expenses());
+      if (!list.removeIf(e -> Objects.equals(e.id(), expenseId)))
+        throw new InvalidItineraryException("费用记录不存在");
+      return updateExpenses(id, user, list, version);
+    });
+  }
+
   public Itinerary updateExpenses(String id, String user, List<Expense> expenses, long version) {
     return inWriteLock(id, () -> {
       Itinerary it = requireExists(id);
       requireEdit(it, user, Section.EXPENSE);
       checkVersion(it, version);
       List<Expense> filled = fillIds(expenses, "费用", Expense::id, (e, nid) -> new Expense(
-          nid, e.category(), e.amount(), e.currency(), e.date(), e.note(), e.actual()));
+          nid, e.category(), e.amount(), e.currency(), e.date(), e.note(), e.actual(), e.paidBy(), e.sharedWith()));
       validateNonNegativeAmounts(filled);
+      var participants = new java.util.HashSet<String>();
+      participants.add(it.owner());
+      it.members().forEach(m -> participants.add(m.username()));
+      for (Expense e : filled) {
+        var old = it.expenses().stream().filter(x -> x.id().equals(e.id())).findFirst();
+        if (old.isPresent() && Objects.equals(old.get().paidBy(), e.paidBy())
+            && old.get().sharedWith().equals(e.sharedWith())) continue;
+        boolean hasPayer = e.paidBy() != null && !e.paidBy().isBlank();
+        if (hasPayer != !e.sharedWith().isEmpty()
+            || (hasPayer && (!participants.contains(e.paidBy()) || !participants.containsAll(e.sharedWith())
+                || new java.util.HashSet<>(e.sharedWith()).size() != e.sharedWith().size())))
+          throw new InvalidItineraryException("费用付款人和分摊成员须为当前行程成员，且不能重复");
+      }
       Itinerary updated = it.withExpenses(filled);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "EXPENSE", "更新费用：" + filled.size() + " 笔",
           updated.version());
       return updated;
@@ -276,6 +380,13 @@ public class ItineraryService {
    */
   public Itinerary appendActivity(String id, String user, LocalDate date, String title,
       String location, String note, long version) {
+    return appendActivity(id, user, date, title, location, note, null, null, version);
+  }
+
+  public Itinerary appendActivity(String id, String user, LocalDate date, String title,
+      String location, String note, java.time.LocalTime startTime, java.time.LocalTime endTime, long version) {
+    if (startTime != null && endTime != null && endTime.isBefore(startTime))
+      throw new InvalidItineraryException("结束时间不能早于开始时间");
     if (date == null) {
       throw new InvalidItineraryException("请指定加入哪一天（date 不能为空）");
     }
@@ -288,7 +399,7 @@ public class ItineraryService {
       checkVersion(it, version);
 
       DailyActivity activity = new DailyActivity(UUID.randomUUID().toString(), null,
-          title.strip(), location, note, null, null);
+          title.strip(), location, note, startTime, endTime);
       List<DailySchedule> daily = new ArrayList<>(it.dailySchedules());
       int index = -1;
       for (int i = 0; i < daily.size(); i++) {
@@ -308,7 +419,7 @@ public class ItineraryService {
       }
 
       Itinerary updated = it.withDaily(daily);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "DAILY",
           "新增安排「" + title.strip() + "」（" + date + "）", updated.version());
       return updated;
@@ -352,7 +463,7 @@ public class ItineraryService {
       }
       if (!found) { throw new InvalidItineraryException("未找到目标活动，请先在行程中创建活动"); }
       Itinerary updated = it.withDaily(days);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "DAILY", "更新用户自报购票登记（未经平台核验）", updated.version());
       return updated;
     });
@@ -381,7 +492,7 @@ public class ItineraryService {
       members.removeIf(m -> m.username().equals(name));
       members.add(new Member(name, editSections));
       Itinerary updated = it.withMembers(members);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, ownerUser, "MEMBER",
           "添加成员 " + name + "（授权：" + sectionsText(editSections) + "）", updated.version());
       return updated;
@@ -410,7 +521,7 @@ public class ItineraryService {
         members.add(target);
       }
       Itinerary updated = it.withMembers(members);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "MEMBER",
           "成员 " + user + " 加入（授权：" + sectionsText(editSections) + "）", updated.version());
       return updated;
@@ -440,7 +551,7 @@ public class ItineraryService {
       int index = indexOfMember(members, user);
       members.remove(index);
       Itinerary updated = it.withMembers(members);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, user, "MEMBER", "成员 " + user + " 退出", updated.version());
       // 广播给仍在行程里的成员：留言区多一条系统留言，协作面板轮询即可见。
       // 与修改记录同一口径——旁路数据，不再动版本号。
@@ -464,7 +575,7 @@ public class ItineraryService {
       }
       members.set(index, new Member(memberUser, editSections));
       Itinerary updated = it.withMembers(members);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, ownerUser, "MEMBER",
           "调整成员 " + memberUser + " 的授权（" + sectionsText(editSections) + "）",
           updated.version());
@@ -485,7 +596,7 @@ public class ItineraryService {
       }
       members.remove(index);
       Itinerary updated = it.withMembers(members);
-      store.save(updated);
+      store.saveVersioned(updated, it.version());
       changeLog.record(id, ownerUser, "MEMBER", "移除成员 " + memberUser, updated.version());
       return updated;
     });

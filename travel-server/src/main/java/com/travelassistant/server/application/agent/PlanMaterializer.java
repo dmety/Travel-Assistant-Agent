@@ -23,8 +23,7 @@ import org.springframework.stereotype.Service;
  * <p>安全边界：客户端只提交景点 ID，服务端按 ID 重新从知识库读取名称、票价、
  * 开放时间与来源。客户端回传不了「免费」「已核验」这类结论，也塞不进库里没有的 ID。
  *
- * <p>真正写库仍由调用方完成：{@code POST /api/itineraries} →
- * {@code PUT /api/itineraries/{id}/daily?version=<创建返回的 version>}。
+ * <p>用户确认后由调用方通过 POST /api/itineraries 携带每日安排保存。
  */
 @Service
 public class PlanMaterializer {
@@ -105,7 +104,7 @@ public class PlanMaterializer {
 
     List<String> notices = new ArrayList<>(draft.notices());
     notices.add("本载荷由用户确认后生成，尚未写入任何行程；请依次调用 POST /api/itineraries "
-        + "与 PUT /api/itineraries/{id}/daily?version=<创建版本号>");
+        + "并携带 dailySchedules 一次保存");
     notices.add("每日安排的 note 保留了 attractionId、来源与未知项；具体游览时间需用户自行确认");
     for (DraftCheck check : draft.checks()) {
       if ("HIGH".equals(check.severity())) {

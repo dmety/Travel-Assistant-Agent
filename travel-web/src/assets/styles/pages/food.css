@@ -1,0 +1,8 @@
+
+/* 灵感层特色菜：百度 Agent Plan 语义检索 → 模型整理成菜名，与对话口径一致 */
+.dish-hints{padding:11px 13px;margin:10px 0 14px;background:var(--clay-soft);
+  border:1px solid #E4C4AE;border-radius:var(--r-card)}
+.dish-h-t{font-size:var(--fs-xs);font-weight:600;color:var(--clay);margin-bottom:7px}
+.dish-h-list{display:flex;gap:6px;flex-wrap:wrap}
+.dish-h-chip{font-size:var(--fs-xs);padding:3px 10px;border-radius:var(--r-pill);
+  background:var(--surface);border:1px solid var(--line-strong);color:var(--text-2)}
