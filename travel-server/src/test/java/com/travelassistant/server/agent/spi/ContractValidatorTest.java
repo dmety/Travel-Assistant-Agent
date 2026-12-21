@@ -5,14 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.travelassistant.server.application.agent.spi.AdmissionReport;
-import com.travelassistant.server.application.agent.spi.AgentResult;
-import com.travelassistant.server.application.agent.spi.ContractRules;
-import com.travelassistant.server.application.agent.spi.ContractValidator;
-import com.travelassistant.server.application.agent.spi.Evidence;
-import com.travelassistant.server.application.agent.spi.Fact;
-import com.travelassistant.server.application.agent.spi.RuleFailure;
-import com.travelassistant.server.application.agent.spi.Usage;
+import com.travelassistant.server.service.agent.spi.AdmissionReport;
+import com.travelassistant.server.service.agent.spi.AgentResult;
+import com.travelassistant.server.service.agent.spi.ContractRules;
+import com.travelassistant.server.service.agent.spi.ContractValidator;
+import com.travelassistant.server.service.agent.spi.Evidence;
+import com.travelassistant.server.service.agent.spi.Fact;
+import com.travelassistant.server.service.agent.spi.RuleFailure;
+import com.travelassistant.server.service.agent.spi.Usage;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -415,17 +415,17 @@ class ContractValidatorTest {
 
   @Test
   void chatDisclaimersAreContractCodesAndDeduplicated() {
-    var reply = new com.travelassistant.server.application.chat.ChatReply(
+    var reply = new com.travelassistant.server.service.chat.ChatReply(
         "ok", List.of(), List.of(
-            new com.travelassistant.server.application.chat.ChatReply.ToolTrace(
+            new com.travelassistant.server.service.chat.ChatReply.ToolTrace(
                 "search_attractions", "查景点", true, null,
                 List.of("UNVERIFIED_TICKET", "NOT_A_CODE")),
-            new com.travelassistant.server.application.chat.ChatReply.ToolTrace(
+            new com.travelassistant.server.service.chat.ChatReply.ToolTrace(
                 "get_weather", "查天气", true, null,
                 List.of("FORECAST_NOT_REALTIME", "UNVERIFIED_TICKET"))),
         null, "agent", null);
     List<String> codes =
-        com.travelassistant.server.interfaces.rest.ChatController.disclaimersOf(reply);
+        com.travelassistant.server.controller.ChatController.disclaimersOf(reply);
     assertTrue(rules.enums("disclaimerCode").containsAll(codes));
     assertEquals(codes.size(), new java.util.HashSet<>(codes).size());
     assertTrue(codes.contains("FORECAST_NOT_REALTIME"));

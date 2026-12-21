@@ -1,13 +1,13 @@
 package com.travelassistant.server.agent.spi;
 
-import com.travelassistant.server.application.agent.spi.AgentContext;
-import com.travelassistant.server.application.agent.spi.AgentDescriptor;
-import com.travelassistant.server.application.agent.spi.AgentProvider;
-import com.travelassistant.server.application.agent.spi.AgentResult;
-import com.travelassistant.server.application.agent.spi.HttpAgentAdapter;
-import com.travelassistant.server.application.agent.spi.RuleFailure;
-import com.travelassistant.server.application.agent.spi.RunBudget;
-import com.travelassistant.server.application.agent.spi.Usage;
+import com.travelassistant.server.service.agent.spi.AgentContext;
+import com.travelassistant.server.service.agent.spi.AgentDescriptor;
+import com.travelassistant.server.service.agent.spi.AgentProvider;
+import com.travelassistant.server.service.agent.spi.AgentResult;
+import com.travelassistant.server.service.agent.spi.HttpAgentAdapter;
+import com.travelassistant.server.service.agent.spi.RuleFailure;
+import com.travelassistant.server.service.agent.spi.RunBudget;
+import com.travelassistant.server.service.agent.spi.Usage;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;

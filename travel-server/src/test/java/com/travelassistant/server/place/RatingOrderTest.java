@@ -2,7 +2,7 @@ package com.travelassistant.server.place;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.travelassistant.server.application.place.RatingOrder;
+import com.travelassistant.server.service.place.RatingOrder;
 import com.travelassistant.server.domain.attraction.Attraction;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

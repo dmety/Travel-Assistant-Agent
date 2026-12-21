@@ -1,10 +1,10 @@
 package com.travelassistant.server.ticket;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.ticket.*;
-import com.travelassistant.server.application.ticket.TicketAssistantService.*;
-import com.travelassistant.server.application.itinerary.*;
-import com.travelassistant.server.application.agent.AgentUnavailableException;
+import com.travelassistant.server.service.ticket.*;
+import com.travelassistant.server.service.ticket.TicketAssistantService.*;
+import com.travelassistant.server.service.itinerary.*;
+import com.travelassistant.server.service.agent.AgentUnavailableException;
 import com.travelassistant.server.domain.itinerary.*;
 import com.travelassistant.server.infrastructure.ai.DeepSeekClient;
 import java.nio.file.*;

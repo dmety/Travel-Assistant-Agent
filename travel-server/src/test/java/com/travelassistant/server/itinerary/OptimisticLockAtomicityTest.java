@@ -3,12 +3,12 @@ package com.travelassistant.server.itinerary;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.itinerary.ItineraryService;
-import com.travelassistant.server.application.itinerary.VersionConflictException;
+import com.travelassistant.server.service.itinerary.ItineraryService;
+import com.travelassistant.server.service.itinerary.VersionConflictException;
 import com.travelassistant.server.domain.itinerary.Itinerary;
 import com.travelassistant.server.domain.itinerary.Plan;
-import com.travelassistant.server.infrastructure.persistence.ItineraryStore;
-import com.travelassistant.server.infrastructure.persistence.AccountStore;
+import com.travelassistant.server.repository.ItineraryStore;
+import com.travelassistant.server.repository.AccountStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.lang.management.ManagementFactory;
@@ -57,9 +57,9 @@ class OptimisticLockAtomicityTest {
     AccountStore accounts = new AccountStore(mapper, dataDir.toString());
     accounts.init();
     ItineraryService service = new ItineraryService(store, accounts,
-        org.mockito.Mockito.mock(com.travelassistant.server.application.collaboration.ChangeLogRecorder.class),
-        org.mockito.Mockito.mock(com.travelassistant.server.infrastructure.persistence.DecisionStore.class),
-        org.mockito.Mockito.mock(com.travelassistant.server.infrastructure.persistence.CollaborationStore.class));
+        org.mockito.Mockito.mock(com.travelassistant.server.service.collaboration.ChangeLogRecorder.class),
+        org.mockito.Mockito.mock(com.travelassistant.server.repository.DecisionStore.class),
+        org.mockito.Mockito.mock(com.travelassistant.server.repository.CollaborationStore.class));
     String id = service.create(OWNER, "并发测试", new Plan("杭州", "初始", "")).id();
 
     AtomicInteger success = new AtomicInteger();

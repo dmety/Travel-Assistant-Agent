@@ -2,7 +2,7 @@ package com.travelassistant.server.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.travelassistant.server.application.chat.ChatReply;
+import com.travelassistant.server.service.chat.ChatReply;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

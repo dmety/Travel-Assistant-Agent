@@ -2,8 +2,8 @@ package com.travelassistant.server.itinerary;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.travelassistant.server.ApiTestBase;
-import com.travelassistant.server.infrastructure.persistence.AccountStore;
-import com.travelassistant.server.infrastructure.persistence.ItineraryStore;
+import com.travelassistant.server.repository.AccountStore;
+import com.travelassistant.server.repository.ItineraryStore;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,6 +1,6 @@
 package com.travelassistant.server.agent;
 import static org.assertj.core.api.Assertions.assertThat;
-import com.travelassistant.server.application.agent.OpeningHours;
+import com.travelassistant.server.service.agent.OpeningHours;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 class OpeningHoursTest {

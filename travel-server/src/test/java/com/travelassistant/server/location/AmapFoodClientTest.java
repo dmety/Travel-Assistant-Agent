@@ -6,7 +6,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.travelassistant.server.application.location.AmapUnavailableException;
+import com.travelassistant.server.service.location.AmapUnavailableException;
 import com.travelassistant.server.domain.food.FoodPlace;
 import com.travelassistant.server.infrastructure.amap.AmapClient;
 import java.util.List;

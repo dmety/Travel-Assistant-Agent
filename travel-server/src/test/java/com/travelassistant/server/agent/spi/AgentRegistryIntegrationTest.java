@@ -14,24 +14,24 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.agent.spi.AdmissionController;
-import com.travelassistant.server.application.agent.spi.AdmissionReport;
-import com.travelassistant.server.application.agent.spi.AgentContext;
-import com.travelassistant.server.application.agent.spi.AgentDescriptor;
-import com.travelassistant.server.application.agent.spi.AgentProvider;
-import com.travelassistant.server.application.agent.spi.AgentProviderConfigLoader;
-import com.travelassistant.server.application.agent.spi.AgentRegistryImpl;
-import com.travelassistant.server.application.agent.spi.AgentResult;
-import com.travelassistant.server.application.agent.spi.BuiltinRulesProvider;
-import com.travelassistant.server.application.agent.spi.ContractRules;
-import com.travelassistant.server.application.agent.spi.ContractValidator;
-import com.travelassistant.server.application.agent.spi.DefaultAdmissionController;
-import com.travelassistant.server.application.agent.spi.DescriptorOnlyProvider;
-import com.travelassistant.server.application.agent.spi.GoldCaseSet;
-import com.travelassistant.server.application.agent.spi.RuleFailure;
-import com.travelassistant.server.application.agent.spi.RunBudget;
+import com.travelassistant.server.service.agent.spi.AdmissionController;
+import com.travelassistant.server.service.agent.spi.AdmissionReport;
+import com.travelassistant.server.service.agent.spi.AgentContext;
+import com.travelassistant.server.service.agent.spi.AgentDescriptor;
+import com.travelassistant.server.service.agent.spi.AgentProvider;
+import com.travelassistant.server.service.agent.spi.AgentProviderConfigLoader;
+import com.travelassistant.server.service.agent.spi.AgentRegistryImpl;
+import com.travelassistant.server.service.agent.spi.AgentResult;
+import com.travelassistant.server.service.agent.spi.BuiltinRulesProvider;
+import com.travelassistant.server.service.agent.spi.ContractRules;
+import com.travelassistant.server.service.agent.spi.ContractValidator;
+import com.travelassistant.server.service.agent.spi.DefaultAdmissionController;
+import com.travelassistant.server.service.agent.spi.DescriptorOnlyProvider;
+import com.travelassistant.server.service.agent.spi.GoldCaseSet;
+import com.travelassistant.server.service.agent.spi.RuleFailure;
+import com.travelassistant.server.service.agent.spi.RunBudget;
 import com.travelassistant.server.infrastructure.audit.AdminAuditLog;
-import com.travelassistant.server.interfaces.rest.AgentCapabilityController;
+import com.travelassistant.server.controller.AgentCapabilityController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -466,7 +466,7 @@ class AgentRegistryIntegrationTest {
       String advice = "gc03-run-0001".equals(runId) ? "票价未知，请以现场公示为准" : "已按已核实事实整理建议";
       var result = new AgentResult("OK", List.of(), advice,
           "gc02-run-0001".equals(runId) ? List.of("destination", "budget") : List.of(),
-          List.of("本地模拟助手，不是真实推荐"), new com.travelassistant.server.application.agent.spi.Usage(0L, 0));
+          List.of("本地模拟助手，不是真实推荐"), new com.travelassistant.server.service.agent.spi.Usage(0L, 0));
       byte[] out = json.writeValueAsBytes(validator.toResponseMap("food.recommender", result));
       exchange.sendResponseHeaders(failing.get() ? 503 : 200, out.length);
       exchange.getResponseBody().write(out);
@@ -487,14 +487,14 @@ class AgentRegistryIntegrationTest {
       assertFalse(gates.activate("food.recommender").blocked());
       var registry = new AgentRegistryImpl(beans, local, rules, loader, json, gates);
       assertEquals("food.recommender", registry.resolve("FOOD_RECOMMEND", null).primary());
-      var anchors = mock(com.travelassistant.server.application.agent.orchestration.AnchorFactService.class);
+      var anchors = mock(com.travelassistant.server.service.agent.orchestration.AnchorFactService.class);
       when(anchors.build(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
           org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
-      var runtime = new com.travelassistant.server.application.agent.orchestration.AgentOrchestrator(
+      var runtime = new com.travelassistant.server.service.agent.orchestration.AgentOrchestrator(
           registry, local, rules, anchors,
-          mock(com.travelassistant.server.application.agent.orchestration.SummaryComposer.class),
+          mock(com.travelassistant.server.service.agent.orchestration.SummaryComposer.class),
           1, 4);
-      var request = new com.travelassistant.server.application.agent.orchestration.DispatchRequest(
+      var request = new com.travelassistant.server.service.agent.orchestration.DispatchRequest(
           "FOOD_RECOMMEND", Map.of("city", "杭州"), Map.of());
       assertEquals("food.recommender", runtime.dispatch(request).providerId());
       failing.set(true);

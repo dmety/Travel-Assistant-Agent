@@ -7,12 +7,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.agent.PlanDraft;
-import com.travelassistant.server.application.agent.PlanningRequest;
-import com.travelassistant.server.application.agent.PlanningService;
-import com.travelassistant.server.application.agent.PlanningTools;
-import com.travelassistant.server.application.agent.ToolOutcome;
-import com.travelassistant.server.application.agent.TravelGuideComposer;
+import com.travelassistant.server.service.agent.PlanDraft;
+import com.travelassistant.server.service.agent.PlanningRequest;
+import com.travelassistant.server.service.agent.PlanningService;
+import com.travelassistant.server.service.agent.PlanningTools;
+import com.travelassistant.server.service.agent.ToolOutcome;
+import com.travelassistant.server.service.agent.TravelGuideComposer;
 import com.travelassistant.server.domain.attraction.Attraction;
 import com.travelassistant.server.infrastructure.ai.DeepSeekClient;
 import java.time.LocalDate;
@@ -94,7 +94,7 @@ class PlanningServiceMustVisitTest {
     var details = mapper.readValue("{\"origin\":\"上海\",\"originCity\":\"上海\",\"transportMode\":\"TRANSIT\",\"transportPreference\":\"往返高铁\",\"mustVisit\":[\"故宫\",\"颐和园\"],\"maxAttractionsPerDay\":1}", PlanningRequest.Details.class);
     var candidates = List.of(attraction("palace", "故宫博物院", "北京市"), attraction("summer", "颐和园", "北京市"));
     var request = new PlanningRequest("北京", 3, List.of(), new java.math.BigDecimal("6000"), "CNY", 2, LocalDate.of(2026,12,12), null, details);
-    var days = com.travelassistant.server.application.agent.DraftAssembler.arrange(request, candidates);
+    var days = com.travelassistant.server.service.agent.DraftAssembler.arrange(request, candidates);
     assertThat(days).allSatisfy(d -> assertThat(d.items()).hasSizeLessThanOrEqualTo(1));
     assertThat(days.stream().flatMap(d -> d.items().stream()).map(i -> i.name()).toList()).contains("故宫博物院", "颐和园");
     var guide = new TravelGuideComposer(null).compose(request, candidates, days);
@@ -111,7 +111,7 @@ class PlanningServiceMustVisitTest {
         "周一闭馆；周二至周日 08:30-16:30", null, "北京市内", null, null, null, null, 39.9, 116.4,
         "本地知识库", List.of("本地知识库"), null, null, "GCJ-02", null, null);
     var request = new PlanningRequest("北京", 2, List.of(), null, "CNY", 2, LocalDate.of(2026,12,14), null, details);
-    var days = com.travelassistant.server.application.agent.DraftAssembler.arrange(request, List.of(palace));
+    var days = com.travelassistant.server.service.agent.DraftAssembler.arrange(request, List.of(palace));
     assertThat(days).hasSize(1);
     assertThat(days.getFirst().date()).isEqualTo(LocalDate.of(2026,12,15));
   }

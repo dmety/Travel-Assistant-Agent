@@ -2,10 +2,10 @@ package com.travelassistant.server.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.travelassistant.server.application.agent.DraftAssembler;
-import com.travelassistant.server.application.agent.DraftCheck;
-import com.travelassistant.server.application.agent.DraftDay;
-import com.travelassistant.server.application.agent.PlanningRequest;
+import com.travelassistant.server.service.agent.DraftAssembler;
+import com.travelassistant.server.service.agent.DraftCheck;
+import com.travelassistant.server.service.agent.DraftDay;
+import com.travelassistant.server.service.agent.PlanningRequest;
 import com.travelassistant.server.domain.attraction.Attraction;
 import java.math.BigDecimal;
 import java.time.LocalDate;

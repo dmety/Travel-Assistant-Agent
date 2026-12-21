@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.travelassistant.server.application.map.MapTools;
+import com.travelassistant.server.service.map.MapTools;
 import com.travelassistant.server.domain.location.Place;
 import com.travelassistant.server.infrastructure.amap.AmapClient;
 import com.travelassistant.server.infrastructure.baidu.BaiduPlaceClient;

@@ -11,22 +11,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.agent.orchestration.AgentOrchestrator;
-import com.travelassistant.server.application.agent.orchestration.DispatchOutcome;
-import com.travelassistant.server.application.agent.orchestration.DispatchRequest;
-import com.travelassistant.server.application.agent.spi.AgentResult;
-import com.travelassistant.server.application.agent.spi.Evidence;
-import com.travelassistant.server.application.agent.spi.Fact;
-import com.travelassistant.server.application.agent.spi.Usage;
-import com.travelassistant.server.application.agent.vote.PlanVoteTally;
-import com.travelassistant.server.application.agent.vote.VoteOrchestrator;
-import com.travelassistant.server.application.chat.ChatTools;
-import com.travelassistant.server.application.place.PlaceResolution;
-import com.travelassistant.server.application.place.PlaceResolver;
+import com.travelassistant.server.service.agent.orchestration.AgentOrchestrator;
+import com.travelassistant.server.service.agent.orchestration.DispatchOutcome;
+import com.travelassistant.server.service.agent.orchestration.DispatchRequest;
+import com.travelassistant.server.service.agent.spi.AgentResult;
+import com.travelassistant.server.service.agent.spi.Evidence;
+import com.travelassistant.server.service.agent.spi.Fact;
+import com.travelassistant.server.service.agent.spi.Usage;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally;
+import com.travelassistant.server.service.agent.vote.VoteOrchestrator;
+import com.travelassistant.server.service.chat.ChatTools;
+import com.travelassistant.server.service.place.PlaceResolution;
+import com.travelassistant.server.service.place.PlaceResolver;
 import com.travelassistant.server.domain.attraction.Attraction;
 import com.travelassistant.server.domain.ticket.TicketAdvice;
 import com.travelassistant.server.domain.ticket.TicketChannel;
-import com.travelassistant.server.infrastructure.persistence.AttractionStore;
+import com.travelassistant.server.repository.AttractionStore;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -47,8 +47,8 @@ class ChatToolsTest {
   private AttractionStore store;
   private AgentOrchestrator orchestrator;
   private VoteOrchestrator votes;
-  private com.travelassistant.server.application.map.MapTools maps;
-  private com.travelassistant.server.application.ticket.TicketService tickets;
+  private com.travelassistant.server.service.map.MapTools maps;
+  private com.travelassistant.server.service.ticket.TicketService tickets;
   private ChatTools tools;
 
   @BeforeEach
@@ -57,8 +57,8 @@ class ChatToolsTest {
     store = mock(AttractionStore.class);
     orchestrator = mock(AgentOrchestrator.class);
     votes = mock(VoteOrchestrator.class);
-    maps = mock(com.travelassistant.server.application.map.MapTools.class);
-    tickets = mock(com.travelassistant.server.application.ticket.TicketService.class);
+    maps = mock(com.travelassistant.server.service.map.MapTools.class);
+    tickets = mock(com.travelassistant.server.service.ticket.TicketService.class);
     // 默认「没有经核验入口」：不生成猜测链接；个别用例再按景点名 stub 出官方入口
     when(tickets.lookup(org.mockito.ArgumentMatchers.<String>any(),
         org.mockito.ArgumentMatchers.<String>any(),
@@ -105,7 +105,7 @@ class ChatToolsTest {
         attraction("a1", "黄鹤楼", 30.5), attraction("a2", "东湖", null)));
     when(store.findByCity("婺源")).thenReturn(List.of());
     when(maps.findScenicSpots(eq("婺源"), org.mockito.ArgumentMatchers.anyInt()))
-        .thenReturn(new com.travelassistant.server.application.map.MapTools.ScenicResult(
+        .thenReturn(new com.travelassistant.server.service.map.MapTools.ScenicResult(
             "婺源", List.of(), List.of()));
 
     ChatTools.Outcome found = tools.execute("list_attractions", "{\"city\":\"武汉\"}");
@@ -123,9 +123,9 @@ class ChatToolsTest {
   void listAttractionsFallsBackToMap() {
     when(store.findByCity("华山")).thenReturn(List.of());
     when(maps.findScenicSpots(eq("华山"), org.mockito.ArgumentMatchers.anyInt()))
-        .thenReturn(new com.travelassistant.server.application.map.MapTools.ScenicResult(
+        .thenReturn(new com.travelassistant.server.service.map.MapTools.ScenicResult(
             "华山",
-            List.of(new com.travelassistant.server.application.map.MapTools.ScenicSpot(
+            List.of(new com.travelassistant.server.service.map.MapTools.ScenicSpot(
                 "华山风景名胜区", "风景名胜;风景名胜", "华阴市玉泉路", "华阴市", null,
                 34.48, 110.08, "GCJ-02", "高德", 4.7, null,
                 "https://www.amap.com/place/B02C900F7B", "高德地图")),

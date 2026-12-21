@@ -6,12 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.agent.orchestration.AgentOrchestrator;
-import com.travelassistant.server.application.agent.orchestration.DispatchOutcome;
-import com.travelassistant.server.application.agent.spi.AgentResult;
-import com.travelassistant.server.application.agent.spi.ContractRules;
-import com.travelassistant.server.application.agent.spi.Usage;
-import com.travelassistant.server.interfaces.rest.AgentInvokeController;
+import com.travelassistant.server.service.agent.orchestration.AgentOrchestrator;
+import com.travelassistant.server.service.agent.orchestration.DispatchOutcome;
+import com.travelassistant.server.service.agent.spi.AgentResult;
+import com.travelassistant.server.service.agent.spi.ContractRules;
+import com.travelassistant.server.service.agent.spi.Usage;
+import com.travelassistant.server.controller.AgentInvokeController;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;

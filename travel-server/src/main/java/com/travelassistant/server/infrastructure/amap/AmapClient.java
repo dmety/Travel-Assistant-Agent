@@ -1,7 +1,7 @@
 package com.travelassistant.server.infrastructure.amap;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.travelassistant.server.application.location.AmapUnavailableException;
+import com.travelassistant.server.service.location.AmapUnavailableException;
 import com.travelassistant.server.domain.food.FoodPlace;
 import com.travelassistant.server.domain.location.Place;
 import com.travelassistant.server.domain.location.ParkingSearchResult;

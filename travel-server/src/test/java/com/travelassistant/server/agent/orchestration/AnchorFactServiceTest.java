@@ -5,11 +5,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.travelassistant.server.application.agent.orchestration.AnchorFactService;
-import com.travelassistant.server.application.agent.spi.Evidence;
-import com.travelassistant.server.application.agent.spi.Fact;
+import com.travelassistant.server.service.agent.orchestration.AnchorFactService;
+import com.travelassistant.server.service.agent.spi.Evidence;
+import com.travelassistant.server.service.agent.spi.Fact;
 import com.travelassistant.server.domain.attraction.Attraction;
-import com.travelassistant.server.infrastructure.persistence.AttractionStore;
+import com.travelassistant.server.repository.AttractionStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

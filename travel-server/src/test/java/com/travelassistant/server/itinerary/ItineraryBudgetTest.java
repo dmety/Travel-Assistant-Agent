@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.travelassistant.server.ApiTestBase;
 import com.travelassistant.server.domain.itinerary.Itinerary;
 import com.travelassistant.server.domain.itinerary.Plan;
-import com.travelassistant.server.infrastructure.persistence.ItineraryStore;
+import com.travelassistant.server.repository.ItineraryStore;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;

@@ -264,7 +264,6 @@ python -B tools/kb_shards.py --sync    # 分片 -> 主库 -> 运行索引
 | --- | --- |
 | `travel-server/` | Spring Boot 后端、REST API 与浏览器联调页面 |
 | `travel-client/` | 控制台客户端 |
-| `travel-common/` | 共享模型 |
 | `travel-mobile/` | Flutter 移动客户端；运行、接口和验证边界见其 [README](travel-mobile/README.md) |
 | `data/` | 全国源库产物、`attractions/` 按省分片编辑源、运行索引与购票配置；业务运行数据由各 `Store` 按需创建，不提交 |
 | `tools/` | 构建检查、数据维护与回归入口 |

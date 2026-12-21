@@ -2,7 +2,7 @@ package com.travelassistant.server.infrastructure.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.agent.AgentUnavailableException;
+import com.travelassistant.server.service.agent.AgentUnavailableException;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;

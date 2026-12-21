@@ -13,12 +13,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.agent.AgentUnavailableException;
-import com.travelassistant.server.application.chat.ChatAgent;
-import com.travelassistant.server.application.chat.ChatReply;
-import com.travelassistant.server.application.chat.ChatTools;
-import com.travelassistant.server.application.intent.ConversationState;
-import com.travelassistant.server.application.intent.ConversationTurn;
+import com.travelassistant.server.service.agent.AgentUnavailableException;
+import com.travelassistant.server.service.chat.ChatAgent;
+import com.travelassistant.server.service.chat.ChatReply;
+import com.travelassistant.server.service.chat.ChatTools;
+import com.travelassistant.server.service.intent.ConversationState;
+import com.travelassistant.server.service.intent.ConversationTurn;
 import com.travelassistant.server.infrastructure.ai.DeepSeekClient;
 import com.travelassistant.server.infrastructure.ai.DeepSeekClient.ModelTurn;
 import com.travelassistant.server.infrastructure.ai.DeepSeekClient.ToolCall;

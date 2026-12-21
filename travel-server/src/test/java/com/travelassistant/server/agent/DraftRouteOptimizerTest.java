@@ -2,9 +2,9 @@ package com.travelassistant.server.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.travelassistant.server.application.agent.DraftAssembler;
-import com.travelassistant.server.application.agent.DraftRouteOptimizer;
-import com.travelassistant.server.application.agent.PlanningRequest;
+import com.travelassistant.server.service.agent.DraftAssembler;
+import com.travelassistant.server.service.agent.DraftRouteOptimizer;
+import com.travelassistant.server.service.agent.PlanningRequest;
 import com.travelassistant.server.domain.attraction.Attraction;
 import com.travelassistant.server.infrastructure.geo.CoordinateTransforms;
 import java.math.BigDecimal;

@@ -2,8 +2,8 @@ package com.travelassistant.server.place;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.travelassistant.server.application.intent.ConversationTurn;
-import com.travelassistant.server.application.place.FamousPlaces;
+import com.travelassistant.server.service.intent.ConversationTurn;
+import com.travelassistant.server.service.place.FamousPlaces;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

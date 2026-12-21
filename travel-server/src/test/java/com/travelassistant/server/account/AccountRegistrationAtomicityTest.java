@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.account.AccountService;
-import com.travelassistant.server.application.account.DuplicateAccountException;
-import com.travelassistant.server.infrastructure.persistence.AccountStore;
+import com.travelassistant.server.service.account.AccountService;
+import com.travelassistant.server.service.account.DuplicateAccountException;
+import com.travelassistant.server.repository.AccountStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CyclicBarrier;

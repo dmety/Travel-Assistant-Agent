@@ -25,11 +25,6 @@
       </exclusions>
     </dependency>
     <dependency>
-      <groupId>com.travelassistant</groupId>
-      <artifactId>travel-common</artifactId>
-      <version>${project.version}</version>
-    </dependency>
-    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
     </dependency>
@@ -130,7 +125,7 @@
             -->
             <rule>
               <element>PACKAGE</element>
-              <includes><include>com.travelassistant.server.application.itinerary</include></includes>
+              <includes><include>com.travelassistant.server.service.itinerary</include></includes>
               <limits>
                 <limit>
                   <counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.92</minimum>
@@ -166,7 +161,7 @@
             </rule>
             <rule>
               <element>PACKAGE</element>
-              <includes><include>com.travelassistant.server.interfaces.rest</include></includes>
+              <includes><include>com.travelassistant.server.controller</include></includes>
               <limits>
                 <limit>
                   <counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.93</minimum>
@@ -178,7 +173,7 @@
             </rule>
             <rule>
               <element>PACKAGE</element>
-              <includes><include>com.travelassistant.server.infrastructure.persistence</include></includes>
+              <includes><include>com.travelassistant.server.repository</include></includes>
               <limits>
                 <limit>
                   <counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.88</minimum>

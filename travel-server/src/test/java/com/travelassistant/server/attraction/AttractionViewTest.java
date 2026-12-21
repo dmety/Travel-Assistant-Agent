@@ -1,7 +1,7 @@
 package com.travelassistant.server.attraction;
 
 import com.travelassistant.server.domain.attraction.Attraction;
-import com.travelassistant.server.interfaces.rest.dto.AttractionView;
+import com.travelassistant.server.dto.AttractionView;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

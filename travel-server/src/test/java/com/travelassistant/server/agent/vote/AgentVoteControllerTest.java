@@ -5,12 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.travelassistant.server.application.agent.vote.PlanVoteTally;
-import com.travelassistant.server.application.agent.vote.PlanVoteTally.VoteOutcome;
-import com.travelassistant.server.application.agent.vote.VoteOrchestrator;
-import com.travelassistant.server.application.agent.vote.VoteOrchestrator.VoteRequest;
-import com.travelassistant.server.application.agent.vote.VoteOrchestrator.VoteRun;
-import com.travelassistant.server.interfaces.rest.AgentVoteController;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally.VoteOutcome;
+import com.travelassistant.server.service.agent.vote.VoteOrchestrator;
+import com.travelassistant.server.service.agent.vote.VoteOrchestrator.VoteRequest;
+import com.travelassistant.server.service.agent.vote.VoteOrchestrator.VoteRun;
+import com.travelassistant.server.controller.AgentVoteController;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

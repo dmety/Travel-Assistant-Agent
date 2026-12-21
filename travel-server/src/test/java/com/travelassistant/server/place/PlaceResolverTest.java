@@ -8,12 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.agent.AgentUnavailableException;
-import com.travelassistant.server.application.place.PlaceResolution;
-import com.travelassistant.server.application.place.PlaceResolver;
+import com.travelassistant.server.service.agent.AgentUnavailableException;
+import com.travelassistant.server.service.place.PlaceResolution;
+import com.travelassistant.server.service.place.PlaceResolver;
 import com.travelassistant.server.domain.attraction.Attraction;
 import com.travelassistant.server.infrastructure.ai.DeepSeekClient;
-import com.travelassistant.server.infrastructure.persistence.AttractionStore;
+import com.travelassistant.server.repository.AttractionStore;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;

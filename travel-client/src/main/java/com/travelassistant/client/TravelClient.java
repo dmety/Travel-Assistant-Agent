@@ -2,7 +2,6 @@ package com.travelassistant.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.common.api.HealthResponse;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.common.BitMatrix;
@@ -34,6 +33,7 @@ import java.util.UUID;
  * 注册 → 登录（服务端会话 + JSESSIONID Cookie）→ 查询当前用户 流程。
  */
 public class TravelClient {
+  private record HealthResponse(String status, String application) {}
   private static final Duration CHAT_REQUEST_TIMEOUT = Duration.ofSeconds(120);
 
   private static final class ChatStreamState {

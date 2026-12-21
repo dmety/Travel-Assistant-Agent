@@ -1,7 +1,7 @@
 package com.travelassistant.server.infrastructure.security;
 
-import com.travelassistant.server.infrastructure.persistence.Account;
-import com.travelassistant.server.infrastructure.persistence.AccountStore;
+import com.travelassistant.server.repository.Account;
+import com.travelassistant.server.repository.AccountStore;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;

@@ -2,12 +2,12 @@ package com.travelassistant.server.agent.vote;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.travelassistant.server.application.agent.vote.PlanVoteTally;
-import com.travelassistant.server.application.agent.vote.PlanVoteTally.BallotBatch;
-import com.travelassistant.server.application.agent.vote.PlanVoteTally.Ranking;
-import com.travelassistant.server.application.agent.vote.PlanVoteTally.Rejection;
-import com.travelassistant.server.application.agent.vote.PlanVoteTally.Rubric;
-import com.travelassistant.server.application.agent.vote.PlanVoteTally.VoteOutcome;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally.BallotBatch;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally.Ranking;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally.Rejection;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally.Rubric;
+import com.travelassistant.server.service.agent.vote.PlanVoteTally.VoteOutcome;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

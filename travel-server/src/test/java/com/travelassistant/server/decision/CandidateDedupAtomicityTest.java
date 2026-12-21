@@ -3,15 +3,15 @@ package com.travelassistant.server.decision;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.decision.CandidateService;
-import com.travelassistant.server.application.decision.InvalidCandidateException;
-import com.travelassistant.server.application.itinerary.ItineraryService;
+import com.travelassistant.server.service.decision.CandidateService;
+import com.travelassistant.server.service.decision.InvalidCandidateException;
+import com.travelassistant.server.service.itinerary.ItineraryService;
 import com.travelassistant.server.domain.decision.Candidate;
 import com.travelassistant.server.domain.decision.CandidateKind;
 import com.travelassistant.server.domain.itinerary.Plan;
-import com.travelassistant.server.infrastructure.persistence.AccountStore;
-import com.travelassistant.server.infrastructure.persistence.DecisionStore;
-import com.travelassistant.server.infrastructure.persistence.ItineraryStore;
+import com.travelassistant.server.repository.AccountStore;
+import com.travelassistant.server.repository.DecisionStore;
+import com.travelassistant.server.repository.ItineraryStore;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
 import java.nio.file.Path;
@@ -60,10 +60,10 @@ class CandidateDedupAtomicityTest {
     accounts.init();
     ItineraryService itineraryService = new ItineraryService(itineraries, accounts,
         org.mockito.Mockito.mock(
-            com.travelassistant.server.application.collaboration.ChangeLogRecorder.class),
+            com.travelassistant.server.service.collaboration.ChangeLogRecorder.class),
         org.mockito.Mockito.mock(DecisionStore.class),
         org.mockito.Mockito.mock(
-            com.travelassistant.server.infrastructure.persistence.CollaborationStore.class));
+            com.travelassistant.server.repository.CollaborationStore.class));
     CandidateService service = new CandidateService(itineraryService, decisions);
     String id = itineraryService.create(OWNER, "候选并发", new Plan("杭州", "初始", "")).id();
 

@@ -6,8 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.travelassistant.server.application.map.MapTools;
-import com.travelassistant.server.application.agent.PlanningTools;
+import com.travelassistant.server.service.map.MapTools;
+import com.travelassistant.server.service.agent.PlanningTools;
 import com.travelassistant.server.domain.attraction.Attraction;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

@@ -2,7 +2,7 @@ package com.travelassistant.server.attraction;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.travelassistant.server.domain.attraction.Attraction;
-import com.travelassistant.server.infrastructure.persistence.AttractionStore;
+import com.travelassistant.server.repository.AttractionStore;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

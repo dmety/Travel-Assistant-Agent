@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelassistant.server.application.agent.*;
+import com.travelassistant.server.service.agent.*;
 import com.travelassistant.server.domain.attraction.Attraction;
 import com.travelassistant.server.domain.food.FoodPlace;
 import com.travelassistant.server.infrastructure.amap.AmapClient;

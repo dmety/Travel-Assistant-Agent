@@ -2,7 +2,7 @@ package com.travelassistant.server.place;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.travelassistant.server.application.place.ReviewLinks;
+import com.travelassistant.server.service.place.ReviewLinks;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

@@ -36,7 +36,7 @@ class BudgetCalculatorTest {
 
   @Test
   void knowledgeChecksUseVerifiedHoursAndFlagReservationUncertainty() {
-    var store = org.mockito.Mockito.mock(com.travelassistant.server.infrastructure.persistence.AttractionStore.class);
+    var store = org.mockito.Mockito.mock(com.travelassistant.server.repository.AttractionStore.class);
     var place = org.mockito.Mockito.mock(com.travelassistant.server.domain.attraction.Attraction.class);
     org.mockito.Mockito.when(store.available()).thenReturn(true);
     org.mockito.Mockito.when(store.findByName("博物馆")).thenReturn(List.of(place));
@@ -47,12 +47,12 @@ class BudgetCalculatorTest {
     var activity = new com.travelassistant.server.domain.itinerary.DailyActivity("a", null, "博物馆", null, null,
         java.time.LocalTime.of(8,0), java.time.LocalTime.of(10,0));
     var itinerary = trip(Plan.empty(), List.of()).withDaily(List.of(new DailySchedule("d", DAY, null, List.of(activity))));
-    var checks = new com.travelassistant.server.application.budget.ScheduleKnowledgeChecks(store)
+    var checks = new com.travelassistant.server.service.budget.ScheduleKnowledgeChecks(store)
         .enrich(itinerary, BudgetCalculator.check(itinerary));
     assertThat(checks.warnings()).extracting(CheckWarning::code)
         .contains("OUTSIDE_OPEN_TIME", "RESERVATION_REVIEW");
     org.mockito.Mockito.when(place.openTimeStatus()).thenReturn("unverified");
-    checks = new com.travelassistant.server.application.budget.ScheduleKnowledgeChecks(store)
+    checks = new com.travelassistant.server.service.budget.ScheduleKnowledgeChecks(store)
         .enrich(itinerary, BudgetCalculator.check(itinerary));
     assertThat(checks.warnings()).extracting(CheckWarning::code).doesNotContain("OUTSIDE_OPEN_TIME");
   }
