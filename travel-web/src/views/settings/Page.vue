@@ -1,5 +1,4 @@
 <script setup>
-import FloatingMascot from "../../components/FloatingMascot.vue";
 import { ref, onMounted } from 'vue';
 import { useTheme } from '../../composables/useTheme.js';
 import { http } from '../../services/http.js';
@@ -88,5 +87,4 @@ function about() { alert('出逃计划 v1.0 · 旅行助手\n看板娘：游小�
 
 
 </div>
-<FloatingMascot />
 </template>

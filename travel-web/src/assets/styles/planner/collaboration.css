@@ -9,7 +9,7 @@
 .cl-select{padding:8px 10px;border:1px solid var(--field-line);border-radius:var(--r-ctl);
   background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm);min-width:260px;max-width:100%}
 .cl-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:var(--r-pill);
-  background:var(--clay);color:#fff;font-size:var(--fs-xs);line-height:1.5}
+  background:var(--action-bg);color:var(--action-fg);font-size:var(--fs-xs);line-height:1.5}
 .cl-archived{margin:0 0 12px;padding:10px 14px;border:1px solid var(--warn-line);border-radius:var(--r-ctl);
   background:var(--warn-soft);color:var(--warn);font-size:var(--fs-sm)}
 .cl-subtabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:16px}

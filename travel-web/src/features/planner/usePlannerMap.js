@@ -1,6 +1,11 @@
 import { ref, shallowRef, watch, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { request } from '../../services/http.js';
 import { plannerUi as ui, notify } from '../../stores/planner.js';
+export function numberedDays(draft, day=0) {
+  let number=0;
+  return (draft?.dailySchedules || []).map(d=>({...d,items:(d.items || []).map(item=>({...item,day:d.dayIndex,number:++number}))}))
+    .filter(d=>!day || d.dayIndex===day);
+}
 export function usePlannerMap() {
   const map=shallowRef(null), live=ref(false), note=ref('示意底图 · 非导航用'), scenicOn=ref(true), scenic=ref([]);
   const scale=ref(1), x=ref(0), y=ref(0), dragging=ref(false);

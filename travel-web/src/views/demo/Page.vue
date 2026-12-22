@@ -11,7 +11,7 @@ function select(c) {city.value=c;day.value=0;}
 </script>
 <template>
 <main>
-  <header><RouterLink to="/">返回登录</RouterLink><h1>旅行助手 · 功能体验</h1>
+  <header><RouterLink to="/login">返回登录</RouterLink><h1>旅行助手 · 功能体验</h1>
     <p>以下为本地演示安排，无需账号或外部模型，不写入个人行程。开放时间、门票与交通均需出行前核实。</p></header>
   <nav aria-label="演示城市"><button v-for="c in Object.keys(examples)" :key="c" :aria-pressed="city===c" @click="select(c)">{{ c }}</button></nav>
   <h2>{{ city }}两日示例</h2>
