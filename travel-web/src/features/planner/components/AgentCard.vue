@@ -8,6 +8,27 @@ function safe(url) { return /^https?:\/\//i.test(url || ''); }
 const props=defineProps({card:Object});
 const expanded=ref(false), picks=ref({days:'',travelers:'',budget:'',departDate:'',returnDate:''});
 const labels={days:'天数',travelers:'人数',budget:'预算',departDate:'出发日期',returnDate:'返回日期'};
+function checks(plan) {
+  const unique = new Map();
+  for (const c of plan.checks || []) {
+    const missingDate = !plan.departDate && c.severity !== 'HIGH' && c.message?.includes('未提供游览日期，未套用当前日期');
+    const item = missingDate ? {...c, message:'尚未按实际游览日核对各景点开放时间', suggestion:'补充日期后再核对闭馆日和预约'} : c;
+    unique.set(JSON.stringify([item.severity,item.message,item.suggestion]),item);
+  }
+  return [...unique.values()];
+}
+function intro(text) {
+  if (!text) return '';
+  const first=text.split('。')[0];
+  return first.length>85 ? first.slice(0,82)+'…' : first;
+}
+function activity(item) {
+  if (/江滩$/.test(item.name)) return '沿江散步，按可用时间选一小段，不必走完全程。';
+  if (/步行街$/.test(item.name)) return '沿街慢逛，留一段自由用餐的时间。';
+  if (/博物馆|博物院/.test(item.name)) return '先查闭馆日和预约名额，再挑感兴趣的展厅。';
+  if (/东湖生态旅游风景区/.test(item.name)) return '选一处湖岸散步，避免往返多个片区。';
+  return '';
+}
 function submit() {
   const extra=Object.fromEntries(Object.entries(picks.value).filter(([,v])=>v !== '').map(([k,v])=>[k,['days','travelers','budget'].includes(k) ? Number(v) : v]));
   if (extra.departDate && extra.returnDate && extra.returnDate<extra.departDate) return;
@@ -46,14 +67,46 @@ function submit() {
   <details><summary>数据说明</summary><p v-for="(n,i) in card.data?.result?.notices || []" :key="i">{{ n }}</p></details></div>
 <div v-else-if="card.type === 'envelope'" class="plan">
   <div v-for="f in (card.data?.result?.facts || []).filter(x=>x.value?.category === 'PLAN_DRAFT')" :key="f.value.category">
-    <div class="plan-head"><span class="plan-title">逐日草案</span><span class="plan-tag">{{ f.value.dailySchedules?.length || 0 }} 天</span></div>
-    <div v-for="d in f.value.dailySchedules || []" :key="d.dayIndex" class="day"><span class="day-no">D{{ d.dayIndex }}</span>
-      <div class="day-txt"><b>{{ (d.items || []).map(i=>i.name).join(' · ') || '候选不足' }}</b>
-        <span v-for="(i,j) in d.items || []" :key="j">{{ i.name }} · 票价 {{ i.ticket || '未知' }} · 开放 {{ i.openTime || '未知' }}
-          · 来源 {{ i.source || '未标注' }}<template v-if="i.note"> · {{ i.note }}</template></span><span>{{ d.date || '日期待定' }}</span></div></div>
-    <div v-for="(c,i) in f.value.checks || []" :key="i" :class="['warn',c.severity === 'HIGH' ? 'high' : 'med']">{{ c.message }} · {{ c.suggestion }}</div>
+    <div class="plan-head">
+      <span class="plan-title">{{ f.value.origin ? f.value.origin+' → ' : '' }}{{ f.value.destination }} · 逐日草案</span>
+      <span class="plan-tag">{{ f.value.travelers ? f.value.travelers+' 人 · ' : '' }}{{ f.value.effectiveDays || f.value.dailySchedules?.length || 0 }} 天</span>
+    </div>
+    <div v-if="!f.value.departDate" class="plan-foot">日期待定 · 以下为建议顺序，开放与交通时间尚未核实</div>
+    <div v-for="d in f.value.dailySchedules || []" :key="d.dayIndex" class="day">
+      <span class="day-no">D{{ d.dayIndex }}</span>
+      <div class="day-txt">
+        <span v-if="d.date">{{ d.date }}</span>
+        <span v-if="d.dayIndex===1 && f.value.origin">{{ f.value.origin }} → {{ f.value.destination }} · 抵达后按剩余时间游览</span>
+        <div v-for="(i,j) in d.items || []" :key="i.attractionId || j" class="draft-stop">
+          <b>{{ j ? '接着去 · ' : '' }}{{ i.name }}</b>
+          <span v-if="activity(i)">{{ activity(i) }}</span>
+          <span v-else-if="i.description">{{ intro(i.description) }}</span>
+          <span v-else-if="i.address">{{ i.address }}</span>
+        </div>
+        <span v-if="!d.items?.length">暂无合适候选</span>
+        <span v-if="d.dayIndex===f.value.effectiveDays && f.value.origin">返回{{ f.value.origin }} · 根据返程时间决定停留时长</span>
+        <details v-if="d.items?.length" class="draft-facts">
+          <summary>门票、开放时间与来源</summary>
+          <div v-for="i in d.items" :key="i.attractionId || i.name">
+            <b v-if="d.items.length>1">{{ i.name }}</b>
+            <span v-if="activity(i) && i.description">{{ intro(i.description) }}</span>
+            <span>门票 · {{ i.ticket || '待确认' }}</span>
+            <span>开放 · {{ i.openTime || '待确认' }}</span>
+            <span v-if="i.address">地址 · {{ i.address }}</span>
+            <span>景点来源 · {{ i.source || '未标注' }}</span>
+          </div>
+        </details>
+      </div>
+    </div>
+    <template v-for="c in checks(f.value).filter(c=>c.severity==='HIGH')" :key="c.message">
+      <div class="warn high">{{ c.message }} {{ c.suggestion }}</div>
+    </template>
+    <details v-if="checks(f.value).some(c=>c.severity!=='HIGH')">
+      <summary>出发前需核对 · {{ checks(f.value).filter(c=>c.severity!=='HIGH').length }} 项</summary>
+      <div v-for="(c,i) in checks(f.value).filter(c=>c.severity!=='HIGH')" :key="i" class="warn med">{{ c.message }} {{ c.suggestion }}</div>
+    </details>
     <details v-if="f.value.guideText || f.value.advice"><summary>交通、餐饮、费用与来源详情</summary><pre>{{ f.value.guideText || f.value.advice }}</pre></details>
-    <div v-if="f.value.questions?.length" class="qa"><b>待补充</b><p v-for="q in f.value.questions" :key="q.field">{{ q.question }} · {{ q.hint }}</p>
+    <div v-if="f.value.questions?.length" class="qa"><b>完善行程（初稿可暂不填）</b><p v-for="q in f.value.questions" :key="q.field">{{ q.question }} · {{ q.hint }}</p>
       <button class="fold-btn" @click="expanded=!expanded">{{ expanded ? '收起' : '填写信息' }}</button>
       <form v-if="expanded" class="opts-body" @submit.prevent="submit"><label v-for="[k,l] in Object.entries(labels)" :key="k">{{ l }}
         <input v-model="picks[k]" :type="k.endsWith('Date') ? 'date' : 'number'"></label><button class="opt-go">按这些重排</button></form></div>
@@ -61,3 +114,9 @@ function submit() {
 </div>
 </template>
 
+<style scoped>
+.draft-stop { margin: 5px 0 9px; }
+.draft-facts { font-size: var(--fs-xs); color: var(--text-2); }
+.draft-facts summary { cursor: pointer; color: var(--primary); }
+.draft-facts div { margin-top: 6px; }
+</style>

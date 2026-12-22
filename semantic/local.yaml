@@ -1,0 +1,6 @@
+service:
+  host: 127.0.0.1
+  max_workers: 2
+storage:
+  performance:
+    max_search_threads: 2

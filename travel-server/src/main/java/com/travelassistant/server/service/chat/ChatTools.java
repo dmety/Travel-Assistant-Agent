@@ -73,13 +73,44 @@ public class ChatTools {
     @Autowired(required = false)
     private WuhanSearch wuhan;
 
-    Outcome preferences(String city, String q, int limit, boolean pending, Double maxTicket) {
+    Outcome preferences(
+            String city, String q, int limit, String raw, Double maximum, String visitAt) {
         if (wuhan == null) return new Outcome(false, "偏好检索不可用", null);
-        var result = wuhan.search(city, q, limit, pending, maxTicket);
+        String context = (raw == null ? "" : raw) + " " + q;
+        if (context.contains("免费")
+                || context.contains("免门票")
+                || context.contains("免票")
+                || context.contains("不收费")) maximum = 0.0;
+        var cap =
+                java.util.regex.Pattern.compile(
+                                "(?:门票|票价|预算|不超过|最多|上限|低于|至多)[^0-9，。]{0,5}([0-9]+(?:[.][0-9]+)?)元|([0-9]+(?:[.][0-9]+)?)元(?:以内|以下)")
+                        .matcher(context);
+        if (cap.find()) {
+            double value = Double.parseDouble(cap.group(1) == null ? cap.group(2) : cap.group(1));
+            maximum = maximum == null ? value : Math.min(maximum, value);
+        }
+        if (visitAt == null) {
+            var clock =
+                    java.util.regex.Pattern.compile("(下午|晚上|上午|早上)?([0-9]{1,2})点([0-9]{1,2})?")
+                            .matcher(context);
+            if (clock.find()) {
+                int hour = Integer.parseInt(clock.group(2));
+                if (hour < 12 && ("下午".equals(clock.group(1)) || "晚上".equals(clock.group(1))))
+                    hour += 12;
+                visitAt =
+                        String.format(
+                                java.util.Locale.ROOT,
+                                "%02d:%02d",
+                                hour,
+                                clock.group(3) == null ? 0 : Integer.parseInt(clock.group(3)));
+            } else if (context.matches("(?s).*([0-9]+:[0-9]{2}|[0-9]{4}-[0-9]{2}-[0-9]{2}).*"))
+                visitAt = context;
+        }
+        var result = wuhan.search(city, q, limit, constrained(context), maximum, visitAt, raw);
         return new Outcome(
                 !result.rows().isEmpty(),
                 result.summary(),
-                pending || result.rows().isEmpty()
+                result.pending() || result.rows().isEmpty()
                         ? null
                         : new Card("places", null, result.rows()));
     }
@@ -87,7 +118,7 @@ public class ChatTools {
     static boolean constrained(String text) {
         return text != null
                 && text.matches(
-                        "(?s).*(免费|门票|预算|元|开放|几点|周[一二三四五六日末]|今天|明天|附近|公里|必须|只要|不要|无障碍|[0-9]+点).*");
+                        "(?s).*(免费|免票|门票|预算|元|开放|闭馆|限时|晚上|早上|下午|上午|预约|不收费|几点|周[一二三四五六日末]|今天|明天|附近|公里|必须|只要|不要|无障碍|[0-9]+点).*");
     }
 
     private final WeatherTool weatherTool;
@@ -200,15 +231,11 @@ public class ChatTools {
                                             args.path("city").asText(),
                                             args.path("preferences").asText(),
                                             args.path("limit").asInt(5),
-                                            constrained(raw)
-                                                    || args.hasNonNull("visitAt")
-                                                    || args.hasNonNull("maxTicketCny"),
+                                            raw,
                                             args.path("maxTicketCny").isNumber()
-                                                    ? Double.valueOf(
-                                                            args.path("maxTicketCny").asDouble())
-                                                    : raw != null && raw.contains("免费")
-                                                            ? Double.valueOf(0)
-                                                            : null),
+                                                    ? args.path("maxTicketCny").asDouble()
+                                                    : null,
+                                            args.path("visitAt").asText(null)),
                             "仅武汉未点名偏好。只据返回证据解释，待确认项不可称满足条件。",
                             Map.of(
                                     "city",

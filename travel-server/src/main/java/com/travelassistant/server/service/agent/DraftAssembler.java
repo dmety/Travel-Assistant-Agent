@@ -202,7 +202,8 @@ public final class DraftAssembler {
         }
         int allowedDays = Math.min(effective, MAX_DAYS);
 
-        List<List<Attraction>> groups = arrangeDayGroups(request, ordered, allowedDays);
+        List<List<Attraction>> groups =
+                arrangeDayGroups(request, previewOrder(request, ordered, allowedDays), allowedDays);
         LocalDate depart = request.departDate();
         String baseNote = "游览时刻待确认，景点信息来自本地知识库快照";
 
@@ -262,6 +263,74 @@ public final class DraftAssembler {
             return false;
         }
         return java.util.regex.Pattern.compile("登山|爬山|山岳|山峰|攀登").matcher(evidence).find();
+    }
+
+    // For an undated intercity preview, reserve close pairs for full days before
+    // filling the single arrival and departure slots. Never move fixed visits.
+    private static List<Attraction> previewOrder(
+            PlanningRequest request, List<Attraction> ordered, int days) {
+        var d = request.details();
+        if (!("武汉".equals(request.destination()) || "武汉市".equals(request.destination()))
+                || days < 3
+                || request.departDate() != null
+                || d == null
+                || d.origin() == null
+                || limitedMobility(request)
+                || dailyLimit(request) < 2
+                || !d.restDays().isEmpty()
+                || !d.mustVisit().isEmpty()
+                || !d.visitDays().isEmpty()
+                || ordered.size() < 2 * days - 2) return ordered;
+        var pool = new ArrayList<>(ordered);
+        var middle = new ArrayList<Attraction>();
+        for (int day = 2; day < days; day++) {
+            double nearest = Double.POSITIVE_INFINITY;
+            Attraction first = null, second = null;
+            for (int i = 0; i < pool.size(); i++) {
+                var a = coordinate(pool.get(i));
+                if (a == null) continue;
+                for (int j = i + 1; j < pool.size(); j++) {
+                    var b = coordinate(pool.get(j));
+                    if (b == null) continue;
+                    double distance = distanceMeters(a, b);
+                    if (distance < nearest) {
+                        nearest = distance;
+                        first = pool.get(i);
+                        second = pool.get(j);
+                    }
+                }
+            }
+            if (first == null) return ordered;
+            // Put the venue with a closing time before a flexible public walk.
+            if (flexible(first) && !flexible(second)) {
+                var swap = first;
+                first = second;
+                second = swap;
+            }
+            middle.add(first);
+            middle.add(second);
+            pool.remove(first);
+            pool.remove(second);
+        }
+        if (request.preferences().stream().allMatch(p -> p.contains("情侣") || p.contains("伴侣"))) {
+            pool.sort(
+                    java.util.Comparator.comparingInt(
+                            a ->
+                                    a.name().endsWith("江滩")
+                                            ? 0
+                                            : flexible(a)
+                                                    ? 1
+                                                    : "theme_park".equals(a.type()) ? 3 : 2));
+        }
+        pool.addAll(1, middle);
+        return pool;
+    }
+
+    private static boolean flexible(Attraction a) {
+        return a.name().matches(".*(步行街|绿道|江滩|公园|湖|风景区|老街)$")
+                && a.ticket() != null
+                && a.ticket().contains("免费")
+                && !a.ticket().contains("实名预约");
     }
 
     private static boolean limitedMobility(PlanningRequest request) {

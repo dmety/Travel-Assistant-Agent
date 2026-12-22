@@ -204,10 +204,8 @@ public class ChatAgent {
                 || !text.matches(".*(推荐|哪里|适合|想去|想找).*")
                 || text.matches(".*(行程|路线|天气|预订|美食|酒店|几天|几点开|门票多少钱).*")) return null;
         String q = text.replaceAll("武汉市?|推荐|哪里|适合|想去|想找|的地方", "");
-        var result =
-                tools.preferences(
-                        "武汉", q, 5, ChatTools.constrained(text), text.contains("免费") ? 0.0 : null);
-        if (result == null || !result.ok()) return null;
+        var result = tools.preferences("武汉", q, 5, text, null, null);
+        if (result == null || !result.ok() && !result.summary().contains("没有可靠候选")) return null;
         return new ChatReply(
                 result.summary(),
                 result.card() == null ? List.of() : List.of(result.card()),
@@ -296,6 +294,10 @@ public class ChatAgent {
                     voted = true;
                 }
                 String toolSummary = recordToolResult(messages, cards, trace, call, outcome);
+                if ("recommend_attractions_by_preference".equals(call.name()) && !outcome.ok()) {
+                    if (onDelta != null) onDelta.accept(toolSummary);
+                    return new ChatReply(toolSummary, List.of(), trace, carried, "local", null);
+                }
                 if ("draft_itinerary".equals(call.name()) && !outcome.ok()) {
                     return draftReplies.failure(toolSummary, carried, cards, trace, onDelta);
                 }

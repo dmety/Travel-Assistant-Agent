@@ -1,0 +1,3 @@
+tokenizer.json -text
+model.onnx binary
+qdrant.exe binary

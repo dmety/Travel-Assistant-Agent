@@ -447,7 +447,10 @@ final class TripRequirements {
             missing.add("游玩天数");
         }
         if (state.travelers() != null) {
-            known.add(state.travelers() + "人");
+            known.add(
+                    state.travelers()
+                            + "人"
+                            + ("伴侣同行".equals(details.get("companion")) ? "，伴侣同行" : ""));
         } else {
             missing.add("同行人数");
         }
@@ -794,6 +797,13 @@ final class TripRequirements {
                                     prefs.add(v.asText());
                                 }
                             });
+        }
+        if (Integer.valueOf(2).equals(people)
+                && text.matches("(?s).*(和|跟|带)(我|我的)?(女朋友|男朋友|女友|男友|对象|伴侣).*")) {
+            details.put("companion", "伴侣同行");
+        } else if (!Integer.valueOf(2).equals(people)
+                || text.matches("(?s).*(改成|换成|改为).*(朋友|家人|同事|同学).*")) {
+            details.remove("companion");
         }
         if (people != null && people == 1 && !details.containsKey("budgetScope")) {
             details.put("budgetScope", "group_total");

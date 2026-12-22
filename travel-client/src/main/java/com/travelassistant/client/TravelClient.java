@@ -1536,10 +1536,7 @@ public class TravelClient {
   private static Path transcriptFile() {
     String override = System.getProperty("travel.cli.history-file");
     if (override != null && !override.isBlank()) return Path.of(override);
-    String localAppData = System.getenv("LOCALAPPDATA");
-    Path root = localAppData == null || localAppData.isBlank()
-        ? Path.of(System.getProperty("user.home"), ".travel-assistant")
-        : Path.of(localAppData, "TravelAssistant");
+    Path root = Path.of(".runtime", "travel-client");
     return root.resolve("cli-history.json");
   }
 

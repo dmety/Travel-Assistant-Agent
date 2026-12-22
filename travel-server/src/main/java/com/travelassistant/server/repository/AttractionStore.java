@@ -63,6 +63,7 @@ public class AttractionStore {
 
     /** 全量列表（已按信息丰富度排序）。 */
     private volatile List<Attraction> all = List.of();
+
     private volatile Map<String, String> recommendationGrades = Map.of();
 
     /** 小写名称 → 景点，用于精确名命中优先。 */
@@ -449,6 +450,7 @@ public class AttractionStore {
                 }
             }
             List<Attraction> result = List.copyOf(prefix.isEmpty() ? contains : prefix);
+            if (result.isEmpty()) result = withoutCityPrefix(lower, null);
             fuzzyCache.put(lower, result);
             return result;
         }
@@ -466,6 +468,11 @@ public class AttractionStore {
         }
         String lower = kw.toLowerCase(Locale.ROOT);
         List<Attraction> candidates = findByCity(city);
+        var hits = matchNames(lower, candidates);
+        return hits.isEmpty() ? withoutCityPrefix(lower, candidates) : hits;
+    }
+
+    private static List<Attraction> matchNames(String lower, List<Attraction> candidates) {
         List<Attraction> exact = new ArrayList<>();
         List<Attraction> prefix = new ArrayList<>();
         List<Attraction> contains = new ArrayList<>();
@@ -483,6 +490,22 @@ public class AttractionStore {
             }
         }
         return List.copyOf(!exact.isEmpty() ? exact : !prefix.isEmpty() ? prefix : contains);
+    }
+
+    // Only retry inside the named city. Province keys also exist in cityIndex.
+    private List<Attraction> withoutCityPrefix(String query, List<Attraction> scope) {
+        String city =
+                cityIndex.keySet().stream()
+                        .filter(key -> key.length() >= 2 && query.startsWith(key))
+                        .max(Comparator.comparingInt(String::length))
+                        .orElse(null);
+        if (city == null) return List.of();
+        String rest = query.substring(city.length()).strip();
+        if (rest.length() < 2) return List.of();
+        var candidates =
+                (scope == null ? cityIndex.get(city) : scope)
+                        .stream().filter(a -> cityAliases(a.city()).contains(city)).toList();
+        return matchNames(rest, candidates);
     }
 
     public Optional<Attraction> findById(String id) {

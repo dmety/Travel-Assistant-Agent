@@ -85,6 +85,10 @@ final class PlanningProviderAdapter {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("category", "PLAN_DRAFT");
         value.put("destination", draft.request().destination());
+        value.put(
+                "origin",
+                draft.request().details() == null ? null : draft.request().details().origin());
+        value.put("travelers", draft.request().travelers());
         value.put("days", draft.request().days());
         value.put(
                 "departDate",
@@ -288,6 +292,7 @@ final class PlanningProviderAdapter {
                     one.put("selectionBasis", DraftAssembler.selectionReason(attraction));
                     one.put("level", attraction.level());
                     one.put("address", attraction.address());
+                    one.put("description", attraction.description());
                     one.put("ticketStatus", attraction.ticketStatus());
                     one.put("openTimeStatus", attraction.openTimeStatus());
                     one.put(

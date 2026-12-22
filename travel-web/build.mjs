@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
-import { homedir } from 'node:os';
-import { mkdirSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
+
+import { mkdirSync, mkdtempSync, rmSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -10,7 +10,23 @@ import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const hash = createHash('sha256').update(readFileSync(resolve(root, 'package-lock.json'))).digest('hex');
-const cacheRoot = process.env.TRAVEL_WEB_TOOLCHAIN || resolve(process.env.LOCALAPPDATA || resolve(homedir(), '.cache'), 'travel-assistant-web');
+// 默认使用桌面任务临时目录，由父进程在构建结束后清理。
+if (!process.env.TRAVEL_WEB_TOOLCHAIN) {
+  const parent = resolve(root, '../../Codex临时文件/Travel-Assistant-Agent');
+  mkdirSync(parent, { recursive: true });
+  const temporary = mkdtempSync(resolve(parent, 'travel-web-'));
+  let result;
+  try {
+    result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+      stdio: 'inherit', env: { ...process.env, TRAVEL_WEB_TOOLCHAIN: temporary }
+    });
+  } finally {
+    try { rmSync(temporary, { recursive: true, force: true }); }
+    catch (error) { console.warn('临时依赖清理失败：', temporary, error.message); }
+  }
+  process.exit(result?.status ?? 1);
+}
+const cacheRoot = process.env.TRAVEL_WEB_TOOLCHAIN;
 // 不同依赖版本使用独立目录，避免 Windows 上运行中的进程锁住原生模块。
 const cache = resolve(cacheRoot, hash);
 mkdirSync(cache, { recursive: true });
@@ -21,7 +37,7 @@ const require = createRequire(resolve(cache, 'package.json'));
 const stamp = resolve(cache, '.travel-web-lock');
 if (!existsSync(resolve(cache, 'node_modules/vite/package.json')) ||
     !existsSync(stamp) || readFileSync(stamp, 'utf8') !== hash) {
-  const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--prefix', cache], { stdio: 'inherit', shell: process.platform === 'win32' });
+  const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--prefix', cache, '--cache', resolve(cacheRoot, 'npm-cache')], { stdio: 'inherit', shell: process.platform === 'win32' });
   if (result.status !== 0) process.exit(result.status || 1);
   writeFileSync(stamp, hash);
 }

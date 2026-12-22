@@ -84,3 +84,10 @@ compose*.yaml
 
 # Qoder IDE ±¾µØ»º´æ
 /.qoder/
+
+# Qdrant local runtime
+/semantic/storage/
+/semantic/snapshots/
+/semantic/.qdrant-initialized
+
+/.runtime/

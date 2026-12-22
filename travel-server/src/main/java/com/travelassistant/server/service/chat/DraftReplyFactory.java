@@ -83,6 +83,27 @@ final class DraftReplyFactory {
                                     .limit(2)
                                     .collect(java.util.stream.Collectors.joining("；"))
                             + "。详情见攻略卡。";
+            if (!draft.path("departDate").isTextual()
+                    && draft.path("dailySchedules").size() > 0
+                    && "武汉".equals(draft.path("destination").asText().replaceFirst("市$", ""))
+                    && !draft.path("checks").findValuesAsText("severity").contains("HIGH")) {
+                String company =
+                        phase.get("details") instanceof Map<?, ?> d
+                                        && "伴侣同行".equals(d.get("companion"))
+                                ? "你和伴侣"
+                                : "你";
+                String origin = draft.path("origin").asText("");
+                concise =
+                        "【草案待核对】先给"
+                                + company
+                                + "排一版"
+                                + (origin.isBlank() ? "" : origin + "出发的")
+                                + "武汉"
+                                + draft.path("effectiveDays").asInt()
+                                + "日游。"
+                                + (origin.isBlank() ? "" : "首尾两天给往返留时间。")
+                                + "日期未定，开放、预约和交通时间还需核对。";
+            }
         }
         if (unchanged) {
             concise = "【方案未变化】本次重排未改变主要安排与交通费用条件，不能视为已完成纠错。" + concise;

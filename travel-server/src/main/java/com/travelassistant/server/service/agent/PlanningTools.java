@@ -38,6 +38,40 @@ public class PlanningTools {
     private final MapTools maps;
     private final JumdataScenicClient jumdata;
 
+    @Autowired(required = false)
+    private com.travelassistant.server.service.attraction.WuhanSearch wuhan;
+
+    List<Attraction> preferenceCandidates(String city, List<String> preferences) {
+        if (wuhan == null || attractions == null || !("武汉".equals(city) || "武汉市".equals(city)))
+            return List.of();
+        var topics =
+                preferences.stream()
+                        .filter(p -> !p.matches(".*(不要|不想|不去|排除|避免|不喜欢|不含|少走|慢节奏|情侣|伴侣).*"))
+                        .limit(3)
+                        .toList();
+        if (topics.isEmpty()) return List.of();
+        var hits = wuhan.search(city, String.join("、", topics), 8, false, null);
+        return hits.rows().stream()
+                .map(row -> attractions.byId(row.get("id").toString()))
+                .flatMap(java.util.Optional::stream)
+                .toList();
+    }
+
+    // A short public walk is a fallback for an unknown arrival time, not a stated preference.
+    java.util.Optional<Attraction> arrivalWalk(PlanningRequest request) {
+        if (attractions == null
+                || !("武汉".equals(request.destination()) || "武汉市".equals(request.destination())))
+            return java.util.Optional.empty();
+        return rank(attractions.curatedForCity(request.destination()).orElse(List.of())).stream()
+                .filter(
+                        a ->
+                                a.name().endsWith("江滩")
+                                        && a.ticket() != null
+                                        && a.ticket().contains("免费"))
+                .filter(a -> !DraftAssembler.excluded(request, a))
+                .findFirst();
+    }
+
     @Autowired
     public PlanningTools(
             AttractionService attractions,

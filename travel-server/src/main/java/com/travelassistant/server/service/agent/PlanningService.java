@@ -482,6 +482,11 @@ public class PlanningService {
             notices.add(live.error());
         }
 
+        var preferred = tools.preferenceCandidates(city, request.preferences());
+        for (var hit : preferred)
+            if (candidates.stream().noneMatch(a -> java.util.Objects.equals(a.id(), hit.id())))
+                candidates.add(hit);
+        var preferredIds = preferred.stream().map(Attraction::id).toList();
         candidates = applyTravelPreferences(request, city, notices, candidates);
         Set<String> mandatoryKeys =
                 request.details() == null
@@ -497,6 +502,11 @@ public class PlanningService {
         candidates.sort(
                 java.util.Comparator.<Attraction>comparingInt(
                                 a -> mandatoryKeys.contains(attractionKey(a)) ? 0 : 1)
+                        .thenComparingInt(
+                                a ->
+                                        a.id() != null && preferredIds.contains(a.id())
+                                                ? preferredIds.indexOf(a.id())
+                                                : Integer.MAX_VALUE)
                         .thenComparing(
                                 java.util.Comparator.comparingInt(
                                                 (Attraction a) -> preferenceMatches(request, a))
@@ -514,6 +524,28 @@ public class PlanningService {
                                         .reversed())
                         .thenComparing(
                                 com.travelassistant.server.service.place.RatingOrder.ATTRACTION));
+        var details = request.details();
+        if (request.departDate() == null
+                && details != null
+                && details.origin() != null
+                && request.effectiveDays() != null
+                && request.effectiveDays() >= 3
+                && details.mustVisit().isEmpty()
+                && details.visitDays().isEmpty()
+                && details.restDays().isEmpty()
+                && !Boolean.TRUE.equals(details.onlyMustVisit())
+                && request.preferences().stream()
+                        .allMatch(p -> p.contains("情侣") || p.contains("伴侣"))) {
+            var walk = tools.arrivalWalk(request);
+            if (walk.isPresent()) {
+                Attraction stop = walk.get();
+                candidates.removeIf(a -> java.util.Objects.equals(a.id(), stop.id()));
+                // Keep long theme-park visits as alternatives when travel times are unknown.
+                candidates.sort(java.util.Comparator.comparing(a -> "theme_park".equals(a.type())));
+                candidates.add(0, stop);
+                if (candidates.size() > PlanningTools.MAX_CANDIDATES) candidates.removeLast();
+            }
+        }
         if (candidates.isEmpty()) {
             notices.add("没查到「" + city + "」的景点，可以换个地名或补充偏好关键词再试");
         }
@@ -609,8 +641,10 @@ public class PlanningService {
                 }
             }
         }
+        var seenChecks = new java.util.HashSet<String>();
         for (var day : guide.days()) {
             for (String check : day.checks()) {
+                if (!seenChecks.add(check)) continue;
                 if (check.contains("未确认") || check.contains("未验证") || check.contains("待确认")) {
                     finalChecks.add(
                             new DraftCheck(
