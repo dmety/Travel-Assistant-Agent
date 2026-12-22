@@ -12,13 +12,14 @@ import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
-/** Authenticated image proxy. Provider credentials and error bodies never reach the terminal. */
+/** 登录后提供高德底图和终端路线图。服务密钥与上游错误正文只留在服务端。 */
 @RestController
-@RequestMapping("/api/location/cli-map")
 public class CliMapController {
   private final AmapClient amap;
   private final RestTemplate http;
@@ -33,7 +34,34 @@ public class CliMapController {
     public Request(String city,List<String> names,String mode,Integer zoom,Double lon,Double lat) { this(city,names,mode,zoom,lon,lat,null,null); }
   }
   public record Point(String name, double lon, double lat) {}
-  @PostMapping
+  /** 网页只请求底图，不随每次平移重复地理编码、路线规划。 */
+  @GetMapping("/api/map/base")
+  public ResponseEntity<byte[]> base(@RequestParam double lon, @RequestParam double lat,
+      @RequestParam int zoom, @RequestParam int width, @RequestParam int height) {
+    if (!Double.isFinite(lon) || !Double.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 85
+        || zoom < 3 || zoom > 16 || width < 64 || width > 1024 || height < 64 || height > 1024) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "地图中心、级别或尺寸无效");
+    }
+    if (key == null || key.isBlank()) throw unavailable("未配置高德地图");
+    String url = String.format(Locale.ROOT,
+        "https://restapi.amap.com/v3/staticmap?location=%.6f,%.6f&zoom=%d&size=%d*%d&scale=2&key=%s",
+        lon, lat, zoom, width, height, enc(key));
+    try {
+      byte[] png = http.getForObject(URI.create(url), byte[].class);
+      if (png != null && png.length >= 24 && png.length <= 8_000_000) {
+        var header = java.nio.ByteBuffer.wrap(png);
+        if (header.getLong() == 0x89504e470d0a1a0aL && header.getInt(16) == width * 2
+            && header.getInt(20) == height * 2) {
+          return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(png);
+        }
+      }
+    } catch (org.springframework.web.client.RestClientException ignored) {
+      // 上游异常消息可能包含带 key 的完整 URL。
+    }
+    throw unavailable("高德底图暂不可用，请稍后重试");
+  }
+
+  @PostMapping("/api/location/cli-map")
   public Map<String,Object> render(@RequestBody Request request) {
     if(request.names()==null || request.names().isEmpty() || request.names().size()>10
         || request.names().stream().anyMatch(n -> n==null || n.isBlank() || n.length()>100)

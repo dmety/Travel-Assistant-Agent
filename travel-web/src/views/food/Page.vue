@@ -1,5 +1,4 @@
 <script setup>
-import FloatingMascot from "../../components/FloatingMascot.vue";
 import { ref, computed } from 'vue';
 import { useTheme } from '../../composables/useTheme.js';
 import FoodResults from './FoodResults.vue';
@@ -78,5 +77,4 @@ async function search() {
 
 
 </div>
-<FloatingMascot />
 </template>

@@ -1,9 +1,8 @@
 <script setup>
 import PlannerDrawer from "../../features/planner/components/PlannerDrawer.vue";
 import { plannerUi } from "../../stores/planner.js";
-import FloatingMascot from "../../components/FloatingMascot.vue";
 import SavePlanDialog from "../../features/planner/components/SavePlanDialog.vue";
-import PlannerHeader from "../../features/planner/components/PlannerHeader.vue";
+
 import FoodView from '../../features/planner/components/FoodView.vue';
 import KnowledgeView from '../../features/planner/components/KnowledgeView.vue';
 import CollaborationView from '../../features/planner/components/CollaborationView.vue';
@@ -193,10 +192,10 @@ import PlanningView from '../../features/planner/components/PlanningView.vue';
 </svg>
 
 
-<PlannerHeader />
 
-<main class="workspace" id="workspace">
-  <PlanningView />
+
+<main class="workspace desk-mode" id="workspace">
+  <PlanningView>
 
 <!-- 票务视图：严格按 design/ticket.html 网页端落地。
      景点只来自用户真实行程（GET /api/itineraries?archived=false 的 dailySchedules），
@@ -211,11 +210,11 @@ import PlanningView from '../../features/planner/components/PlanningView.vue';
   <KnowledgeView />
 
   <FoodView />
+  </PlanningView>
 </main>
 
 <PlannerDrawer />
 <div v-if="plannerUi.toast" class="toast show" role="status">{{ plannerUi.toast }}</div>
-<FloatingMascot :hidden="plannerUi.collapsed" />
 <SavePlanDialog />
 </div>
 </template>

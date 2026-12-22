@@ -5,7 +5,7 @@ function reviewUrl(url) {
   try { const u=new URL(url); return u.protocol === 'https:' && ['www.amap.com','ditu.amap.com','uri.amap.com','map.baidu.com','api.map.baidu.com'].includes(u.hostname) ? u.href : ''; } catch { return ''; }
 }
 function safe(url) { return /^https?:\/\//i.test(url || ''); }
-const props=defineProps({card:Object});
+const props=defineProps({card:Object, draft:Object});
 const expanded=ref(false), picks=ref({days:'',travelers:'',budget:'',departDate:'',returnDate:''});
 const labels={days:'天数',travelers:'人数',budget:'预算',departDate:'出发日期',returnDate:'返回日期'};
 function submit() {
@@ -45,12 +45,16 @@ function submit() {
       <span v-if="f.value.distanceMeters != null"> · {{ f.value.distanceMeters }} 米</span></template></div>
   <details><summary>数据说明</summary><p v-for="(n,i) in card.data?.result?.notices || []" :key="i">{{ n }}</p></details></div>
 <div v-else-if="card.type === 'envelope'" class="plan">
-  <div v-for="f in (card.data?.result?.facts || []).filter(x=>x.value?.category === 'PLAN_DRAFT')" :key="f.value.category">
+  <div v-for="f in (draft ? [{value:draft}] : (card.data?.result?.facts || []).filter(x=>x.value?.category === 'PLAN_DRAFT'))" :key="f.value.category">
     <div class="plan-head"><span class="plan-title">逐日草案</span><span class="plan-tag">{{ f.value.dailySchedules?.length || 0 }} 天</span></div>
     <div v-for="d in f.value.dailySchedules || []" :key="d.dayIndex" class="day"><span class="day-no">D{{ d.dayIndex }}</span>
-      <div class="day-txt"><b>{{ (d.items || []).map(i=>i.name).join(' · ') || '候选不足' }}</b>
-        <span v-for="(i,j) in d.items || []" :key="j">{{ i.name }} · 票价 {{ i.ticket || '未知' }} · 开放 {{ i.openTime || '未知' }}
-          · 来源 {{ i.source || '未标注' }}<template v-if="i.note"> · {{ i.note }}</template></span><span>{{ d.date || '日期待定' }}</span></div></div>
+      <div class="day-txt"><span>{{ d.date || '日期待定' }}</span>
+        <b v-if="!d.items?.length">景点待安排</b>
+        <div v-for="(i,j) in d.items || []" :key="j" class="route-stop">
+          <b>{{ i.name }}</b>
+          <div>票价 {{ i.ticket || '未知' }} · 开放 {{ i.openTime || '未知' }}</div>
+          <small>来源 {{ i.source || '未标注' }}</small><div v-if="i.note">{{ i.note }}</div>
+        </div></div></div>
     <div v-for="(c,i) in f.value.checks || []" :key="i" :class="['warn',c.severity === 'HIGH' ? 'high' : 'med']">{{ c.message }} · {{ c.suggestion }}</div>
     <details v-if="f.value.guideText || f.value.advice"><summary>交通、餐饮、费用与来源详情</summary><pre>{{ f.value.guideText || f.value.advice }}</pre></details>
     <div v-if="f.value.questions?.length" class="qa"><b>待补充</b><p v-for="q in f.value.questions" :key="q.field">{{ q.question }} · {{ q.hint }}</p>

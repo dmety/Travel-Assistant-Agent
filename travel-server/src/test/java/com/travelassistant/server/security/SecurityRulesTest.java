@@ -56,7 +56,7 @@ class SecurityRulesTest extends ApiTestBase {
   @DisplayName("SPA 页面和旧地址允许匿名访问")
   void staticPagesArePublic() throws Exception {
     for (String path : new String[] {"/", "/login", "/app", "/planner", "/admin",
-        "/api-console", "/food", "/mobile", "/settings", "/demo",
+        "/api-console", "/food", "/mobile", "/settings", "/demo", "/login.html", "/app.html",
         "/planner.html", "/admin.html", "/api-console.html", "/food.html",
         "/mobile.html", "/settings.html", "/demo.html"}) {
       mvc.perform(get(path)).andExpect(status().isOk())
@@ -67,9 +67,6 @@ class SecurityRulesTest extends ApiTestBase {
     for (String path : new String[] {"/chat.html", "/ticket-assistant.html"}) {
       mvc.perform(get(path)).andExpect(status().is3xxRedirection())
           .andExpect(redirectedUrl("/planner"));
-    }
-    for (String path : new String[] {"/login.html", "/app.html"}) {
-      mvc.perform(get(path)).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/"));
     }
   }
 

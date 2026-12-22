@@ -1,6 +1,7 @@
 package com.travelassistant.server.repository;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.travelassistant.server.controller.WishController;
 import com.travelassistant.server.domain.collaboration.ChangeEntry;
 import com.travelassistant.server.domain.decision.Vote;
 import com.travelassistant.server.domain.decision.VoteChoice;
@@ -27,6 +28,20 @@ class MysqlPersistenceTest {
   ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
   MysqlPersistenceConfiguration config = new MysqlPersistenceConfiguration();
   @TempDir Path directory;
+
+  @Test
+  void wishesAreIdempotentAndPrivate() {
+    jdbc.execute("CREATE TABLE travel_wishes(id BIGINT AUTO_INCREMENT PRIMARY KEY, owner VARCHAR(191), city VARCHAR(100), name VARCHAR(255), tag VARCHAR(120), description TEXT, image VARCHAR(512), UNIQUE(owner,city,name))");
+    var wishes = new WishController(jdbc);
+    var place = new WishController.Place("武汉","黄鹤楼","历史人文",null,null);
+    wishes.save(()->"alice",place);
+    wishes.save(()->"alice",place);
+    assertThat(wishes.list(()->"bob")).isEmpty();
+    wishes.remove(()->"bob","武汉","黄鹤楼");
+    assertThat(wishes.list(()->"alice")).containsExactly(place);
+    wishes.remove(()->"alice","武汉","黄鹤楼");
+    assertThat(wishes.list(()->"alice")).isEmpty();
+  }
 
   @Test
   void jsonStoreRejectsStaleVersion() throws Exception {

@@ -18,6 +18,7 @@ Set-Location $root
 
 . (Join-Path $PSScriptRoot 'launcher-common.ps1')
 Import-TravelEnvironment $root
+Set-TravelLocalWebRoot
 $port = Get-TravelServerPort $args[0]
 $env:SERVER_PORT = $port
 if (-not $env:TRAVEL_DATA_DIR) { $env:TRAVEL_DATA_DIR = './data' }

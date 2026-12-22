@@ -18,9 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 检索（高德 + 百度，带去重与噪音过滤），但只服务模型工具调用，页面拿不到。
  * 本接口把同一份结果整理成图层数据，前端直接画标注。
  *
- * <p>坐标系：底图是百度 BMapGL（BD-09），而高德返回 GCJ-02、百度返回 BD-09。
- * 这里统一换算成 BD-09 后下发，并显式标注 {@code coordinateSystem}；
- * 换算出坐标系的点只保留名称等文字字段、坐标为 null，由前端跳过标注——
+ * <p>根据底图统一为高德 GCJ-02 或百度 BD-09，显式标注 {@code coordinateSystem}。
+ * 无法换算坐标的点只保留名称等文字字段、坐标为 null，由前端跳过标注——
  * 不猜坐标系，避免把景点标到几百米外的河里。
  */
 @RestController
@@ -38,7 +37,11 @@ public class ScenicMapController {
   @GetMapping("/api/map/scenic")
   public ResponseEntity<Object> scenic(
       @RequestParam(required = false) String place,
-      @RequestParam(defaultValue = "12") int limit) {
+      @RequestParam(defaultValue = "12") int limit,
+      @RequestParam(defaultValue = "BD-09") String crs) {
+    if (!"BD-09".equals(crs) && !"GCJ-02".equals(crs)) {
+      return ResponseEntity.badRequest().body(Map.of("error", "不支持的地图坐标系"));
+    }
     String name = place == null ? "" : place.strip();
     if (name.isEmpty()) {
       return ResponseEntity.badRequest().body(Map.of("error", "请提供地名：place"));
@@ -60,20 +63,24 @@ public class ScenicMapController {
       item.put("rating", spot.rating());
       item.put("commentCount", spot.commentCount());
       item.put("source", spot.source());
-      CoordinateTransforms.LatLon bd09 = toBd09(spot.lat(), spot.lon(), spot.coordinateSystem());
-      if (bd09 == null) {
+      var point = spot.lat() == null || spot.lon() == null ? null
+          : CoordinateTransforms.toGcj02(spot.lat(), spot.lon(), spot.coordinateSystem());
+      if (point == null) {
         withoutCoordinates++;
         item.put("lat", null);
         item.put("lon", null);
       } else {
-        item.put("lat", bd09.lat());
-        item.put("lon", bd09.lon());
+        if ("BD-09".equals(crs)) {
+          point = CoordinateTransforms.gcj02ToBd09(point.lat(), point.lon());
+        }
+        item.put("lat", point.lat());
+        item.put("lon", point.lon());
       }
       unique.put(key, item);
     }
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("place", result.place());
-    body.put("coordinateSystem", "BD-09");
+    body.put("coordinateSystem", crs);
     body.put("items", new ArrayList<>(unique.values()));
     body.put("notices", result.notices());
     if (withoutCoordinates > 0) {
@@ -82,15 +89,4 @@ public class ScenicMapController {
     return ResponseEntity.ok(body);
   }
 
-  /** 任意来源坐标系 → BD-09；缺坐标或标签无法识别时返回 null，交由调用方跳过。 */
-  private static CoordinateTransforms.LatLon toBd09(Double lat, Double lon, String coordinateSystem) {
-    if (lat == null || lon == null) {
-      return null;
-    }
-    CoordinateTransforms.LatLon gcj02 = CoordinateTransforms.toGcj02(lat, lon, coordinateSystem);
-    if (gcj02 == null) {
-      return null;
-    }
-    return CoordinateTransforms.gcj02ToBd09(gcj02.lat(), gcj02.lon());
-  }
 }

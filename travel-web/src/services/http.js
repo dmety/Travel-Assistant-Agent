@@ -17,7 +17,7 @@ export async function request(path, options = {}) {
   });
   if (res.status === 401) {
     authWipe();
-    location.replace('/?next=' + encodeURIComponent(location.pathname + location.hash));
+    location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash));
     throw new Error('登录已过期');
   }
   const serverUser = res.headers['x-auth-user'] || '';

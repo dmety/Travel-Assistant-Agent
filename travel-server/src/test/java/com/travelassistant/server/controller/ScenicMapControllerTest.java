@@ -32,13 +32,23 @@ class ScenicMapControllerTest {
   }
 
   @Test
+  void amapKeepsGcjCoordinates() {
+    MapTools maps = mock(MapTools.class);
+    when(maps.findScenicSpots("黄石", 12)).thenReturn(new MapTools.ScenicResult("黄石",
+        List.of(spot("西塞山风景区", 30.207, 115.107, "GCJ-02")), List.of()));
+    var res = new ScenicMapController(maps).scenic("黄石", 12, "GCJ-02");
+    assertThat(body(res)).containsEntry("coordinateSystem", "GCJ-02");
+    assertThat(items(res).get(0)).containsEntry("lat", 30.207).containsEntry("lon", 115.107);
+  }
+
+  @Test
   @DisplayName("GCJ-02 坐标换算为 BD-09，并显式标注坐标系")
   void convertsToBd09() {
     MapTools maps = mock(MapTools.class);
     when(maps.findScenicSpots("黄石", 12)).thenReturn(new MapTools.ScenicResult("黄石",
         List.of(spot("西塞山风景区", 30.207, 115.107, "GCJ-02")), List.of()));
 
-    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("黄石", 12);
+    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("黄石", 12, "BD-09");
 
     assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(body(res)).containsEntry("place", "黄石").containsEntry("coordinateSystem", "BD-09");
@@ -59,7 +69,7 @@ class ScenicMapControllerTest {
     when(maps.findScenicSpots("黄石", 12)).thenReturn(new MapTools.ScenicResult("黄石",
         List.of(spot("无名景点", null, null, null)), List.of("百度超时")));
 
-    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("黄石", 12);
+    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("黄石", 12, "BD-09");
 
     Map<String, Object> item = items(res).get(0);
     assertThat(item).containsEntry("name", "无名景点").containsEntry("lat", null);
@@ -74,7 +84,7 @@ class ScenicMapControllerTest {
     when(maps.findScenicSpots("黄石", 12)).thenReturn(new MapTools.ScenicResult("黄石",
         List.of(spot("标签缺失", 30.2, 115.1, "LOCAL-GRID")), List.of()));
 
-    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("黄石", 12);
+    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("黄石", 12, "BD-09");
 
     assertThat(items(res).get(0)).containsEntry("lat", null);
     assertThat(body(res)).containsEntry("skippedWithoutCoordinates", 1);
@@ -89,7 +99,7 @@ class ScenicMapControllerTest {
             spot("东方山风景区", 30.2103, 114.9568, "GCJ-02"),
             spot("未苏湾", 30.2195, 115.0320, "GCJ-02")), List.of()));
 
-    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("黄石", 12);
+    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("黄石", 12, "BD-09");
 
     assertThat(items(res)).hasSize(2);
     assertThat(items(res)).extracting(m -> m.get("name")).containsExactly("东方山风景区", "未苏湾");
@@ -99,7 +109,7 @@ class ScenicMapControllerTest {
   @DisplayName("缺少地名返回 400，不去打地图配额")
   void rejectsBlankPlace() {
     MapTools maps = mock(MapTools.class);
-    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("  ", 12);
+    ResponseEntity<Object> res = new ScenicMapController(maps).scenic("  ", 12, "BD-09");
     assertThat(res.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(body(res)).containsEntry("error", "请提供地名：place");
   }
@@ -111,7 +121,7 @@ class ScenicMapControllerTest {
     when(maps.findScenicSpots("黄石", 12)).thenReturn(new MapTools.ScenicResult("黄石", List.of(), List.of()));
     when(maps.findScenicSpots("黄石", 1)).thenReturn(new MapTools.ScenicResult("黄石", List.of(), List.of()));
 
-    assertThat(new ScenicMapController(maps).scenic("黄石", 99).getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(new ScenicMapController(maps).scenic("黄石", 0).getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(new ScenicMapController(maps).scenic("黄石", 99, "BD-09").getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(new ScenicMapController(maps).scenic("黄石", 0, "BD-09").getStatusCode()).isEqualTo(HttpStatus.OK);
   }
 }

@@ -1,0 +1,43 @@
+
+@font-face{font-family:"Inter";src:url(../../discover/inter.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+:root{
+  --paper:#f5f3ed; --white:#fffefa; --ink:#242a26; --ink-2:#334f42; --rule:#a4aea0;
+  --sage:#e3e8df; --brick:#a44331; --surface:var(--white);
+  /* one type unit: the big word. Everything in the hero is sized from it */
+  --fs:min(19.6vh, 13.2vw);
+  --font:"Inter", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--white);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit;text-decoration:none}
+
+.page{position:relative;width:100%;height:100vh;height:100svh;overflow:hidden;isolation:isolate}
+
+.page{--pine:#334f42;--clay:var(--brick);background:var(--paper);display:flex;flex-direction:column;overflow-y:auto}
+.bg{position:absolute;inset:0;overflow:hidden;pointer-events:none;background:linear-gradient(145deg,#e3e8dfa6,transparent 48%,#e3e8df88)}
+.bg svg{width:100%;height:100%;opacity:.42}
+.bg path{stroke:#b2bdac;fill:none}
+.nav,.home-brand,.foot{display:flex;align-items:center}
+.nav{position:relative;z-index:3;margin:0 5vw;padding:clamp(12px,2.6vh,28px) 0;justify-content:space-between;border-bottom:1px solid #334f4230}
+.home-brand{gap:11px;font-size:clamp(20px,2vw,26px);font-weight:700;letter-spacing:1px;color:var(--pine)}
+.home-brand svg{width:1.4em;height:1.4em}
+.nav a:hover{color:var(--brick)}
+.hero{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(20px,4vh,48px);padding:30px 0 8vh}
+.pill{width:min(79vw,1220px,133vh);height:clamp(190px,43vh,490px);position:relative;overflow:hidden;border-radius:999px;background:var(--sage)}
+.pill video{width:100%;height:100%;object-fit:cover;object-position:center 45%;filter:saturate(.75)}
+.pill .ico{position:absolute;top:50%;transform:translateY(-50%);padding:10px;color:white;background:#172e263d;border:none;border-radius:50%;cursor:pointer}
+.pill .ico svg{width:21px;height:21px;display:block}
+.ico.l{left:3%}.ico.r{right:3%}
+.hero h1{font:700 clamp(34px,5vw,78px)/1.25 "Songti SC",STSong,SimSun,serif;color:var(--pine);letter-spacing:.07em;padding-left:.5em}
+.foot{width:min(72vw,670px);gap:24px}
+.rule{height:1px;flex:1;background:var(--rule)}
+.foot .btn{padding:14px 30px;font:500 16px/1.4 var(--font);letter-spacing:.06em;border:none;border-radius:8px;background:var(--brick);color:white;cursor:pointer;transition:background .2s,transform .2s}
+.btn:hover{background:#883324;transform:translateY(-2px)}
+@media(max-width:720px){.pill{width:92vw;height:min(66vw,38svh);border-radius:34vw}.foot{width:88vw;gap:14px}.hero{padding-bottom:10svh}.pill .ico{padding:7px}}
+@media(prefers-reduced-motion:no-preference){
+  .pill{animation:reveal 1.2s cubic-bezier(.22,.72,.24,1)}
+  .hero h1,.foot{animation:rise .65s .28s both}
+  @keyframes reveal{from{clip-path:inset(0 49.8% round 999px)}to{clip-path:inset(0 round 999px)}}
+  @keyframes rise{from{opacity:0;transform:translateY(12px)}}
+}

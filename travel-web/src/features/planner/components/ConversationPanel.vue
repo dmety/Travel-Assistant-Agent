@@ -1,11 +1,13 @@
 <script setup>
 import { ref, onUnmounted, watch, nextTick } from 'vue';
-import { plannerUi, notify } from '../../../stores/planner.js';
-import { send as sendRequest, clearPlanning, regenerate, openSave, collapse } from '../actions.js';
-import { useDraggablePanel } from '../../../composables/useDraggablePanel.js';
-import AgentCard from './AgentCard.vue';
-const quick = [['杭州两日','帮我规划杭州两天，预算一千，想看人文古迹'],['武当山四日','武当山四日'],['武汉三日','去武汉玩三天，预算两千，想吃美食'],['周末天气','武汉这周末天气怎么样']];
-const {panel,dragging,style,down,move,up,reset}=useDraggablePanel('travel.aiPanelPos');
+import { plannerUi, notify, navigate } from '../../../stores/planner.js';
+import { send as sendRequest, clearPlanning } from '../actions.js'
+import AgentCard from './AgentCard.vue'
+import TripQuestions from './TripQuestions.vue'
+const quick = ['武汉有哪些值得去的地方？','杭州两日游，想走得悠闲一点','还没想好，周末去哪儿好？']
+function reset() {
+  if (!plannerUi.messages.length || window.confirm('开始新对话？当前对话和未保存的草案将清空。')) clearPlanning()
+}
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const listening = ref(false);
 let recognition = null, gotText = false, gotError = false;
@@ -23,70 +25,73 @@ function toggleSpeech() {
     recognition.onresult = e => {
       let final = '', interim = '';
       for (let i=0;i<e.results.length;i++) { const r=e.results[i]; if (r.isFinal) final += r[0].transcript; else interim += r[0].transcript; }
-      plannerUi.query = plannerUi.prompt = (final || interim).trim(); gotText = !!plannerUi.query;
+      plannerUi.prompt = (final || interim).trim(); gotText = !!plannerUi.prompt;
     };
     recognition.onerror = e => { gotError = true; notify(e.error === 'not-allowed' ? '麦克风权限被拒绝，请检查浏览器设置' : '语音识别失败，请直接输入'); };
     recognition.onend = () => {
       listening.value = false;
-      if (gotText) { document.getElementById('queryText')?.focus(); notify('已填入搜索框，可修改后回车发送'); }
+      if (gotText) { document.getElementById('prompt')?.focus(); notify('已填入输入框，可修改后回车发送'); }
       else if (!gotError) notify('没听到说话，请再试一次或直接输入');
     };
   }
   try { if (listening.value) recognition.stop(); else recognition.start(); } catch { notify('语音输入启动失败，请直接输入'); }
 }
-function windowCollapse(on) { collapse(on); }
-function clear() { clearPlanning(); }
 const thread=ref(null);
-watch(() => plannerUi.messages.length, async () => { await nextTick(); if (thread.value) thread.value.scrollTop=thread.value.scrollHeight; });
+watch(() => [plannerUi.messages.length,plannerUi.chatOpen], async () => { await nextTick(); if (thread.value) thread.value.scrollTop=thread.value.scrollHeight; });
 const disclaimerText={UNVERIFIED_TICKET:'部分景点票价未核验',OFFICIAL_NOTICE:'票价与开放时间以景区公告为准',FORECAST_NOT_REALTIME:'天气为预报，请出行当天核实',NO_REALTIME_STOCK:'余票未核验，请到官方渠道确认',GEOCODE_REFERENCE:'距离以参考点为起点',HOT_UNRANKED:'热度未核验',ROUTE_ESTIMATE:'路线距离与耗时为查询时估算',GENERAL_DISH_LIST:'菜名未逐一核验'};
-function parts(text) { return String(text || '').split(/(\*\*[^*]+\*\*)/g); }
+function parts(text) { return String(text || '').replaceAll('下方攻略卡','工作台的旅行计划').replaceAll('下方实际安排','工作台的实际安排').split(/(\*\*[^*]+\*\*)/g); }
 onUnmounted(() => { recognition?.abort(); });
 </script>
 <template>
-<section ref="panel" :style="style()" :class="['ai-panel',{collapsed:plannerUi.collapsed,dragging}]" aria-label="AI 规划对话">
-  <div class="grab" aria-hidden="true"></div>
-  <div class="ai-head" id="aiHead" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @dblclick="reset" title="拖动移动面板，双击复位">
-    <span class="ai-ava"><img src="/mascot/mascot-v4-front-bust.png" alt="游小满"></span>
-    <div class="ai-id"><b>游小满</b><small>AI 生成</small></div>
-    <button class="panel-reset" type="button" id="panelReset" @click="reset" title="回到默认位置">复位</button>
-    <span class="st">{{ plannerUi.draftStatus }}</span>
-    <button class="panel-close" type="button" @click="windowCollapse(true)" aria-label="收起 AI 规划对话与地图浮层">×</button>
-  </div>
-  <form class="query-bar" @submit.prevent="send(plannerUi.query)">
-    <span class="q-ico"><svg class="ico" style="font-size:13px"><use href="#i-search"/></svg></span>
-    <input class="txt" id="queryText" v-model="plannerUi.query" :disabled="plannerUi.busy" autocomplete="off" aria-label="搜索或输入行程需求" placeholder="例如：带爸妈去武当山玩四天，预算六千">
-    <button class="x" type="button" @click="clear" aria-label="清除问题">×</button>
-  </form>
-  <div class="thread" id="thread" ref="thread">
-    <div class="msg ai" id="welcome"><div class="msg-who"><span class="ava"><img src="/mascot/mascot-v4-front-bust.png" alt="游小满"></span>游小满 <span>AI 生成</span></div>
-      <div class="ai-block"><p>说个地名，我直接给你一版攻略草案，按天排好画到地图上。</p>
-        <p>想加天数、预算、偏好，尽管补；不给也行，缺的标待定，不替你猜。</p>
-        <p>天气、吃什么、怎么买票都能问。草案只是预览，确认前不会写进行程。</p></div>
-      <div class="qa"><span class="lbl">可以直接点</span><div class="chips">
-        <button v-for="[label,text] in quick" :key="label" class="chip" type="button" :disabled="plannerUi.busy" @click="send(text)">{{ label }}</button>
-      </div></div>
+<aside class="desk-chat" :class="{opened:plannerUi.chatOpen}" aria-label="AI 规划对话">
+  <header class="desk-bar">
+    <svg class="ico"><use href="#i-ai"/></svg><strong>游小满</strong><span>AI 旅行助手</span>
+    <button :disabled="plannerUi.busy" title="新对话" aria-label="新对话" @click="reset"><svg class="ico"><use href="#i-edit"/></svg></button>
+    <button class="chat-switch" @click="plannerUi.chatOpen=false" aria-label="返回工作台">×</button>
+  </header>
+  <div class="thread" id="thread" ref="thread" aria-live="polite">
+    <div v-if="!plannerUi.messages.length" class="desk-welcome">
+      <svg viewBox="0 0 300 110" aria-hidden="true" class="travel-sketch">
+        <circle cx="205" cy="44" r="23" fill="var(--sun)"/>
+        <g stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round">
+          <path d="m2 75 26-11 9 2 26-13 8 2 22-17 8 3 16-16 10 4 13-15 15 17 9 1 20 23 6-3 14 12 18-2 18 10 13-4 43 10" />
+          <path d="m35 76 27-11 6 1 17-9 13-3 15-17 6 1 21-24-8 23-9 6-11 16-14 8m42-53 1 19 11 9 2 7 14 9 9 2 15 9" />
+          <path d="m4 84 39-5 16-6 13 2 24-5 17 3 18-7 18-3 19 4 20 6 26-5 45 12 37 3M52 88h123m33 0h51M86 95h44m18 0h75m-119 7h25m43-1h19"/>
+          <path d="m41 32 7 2 4 5 3-6 7-3m4-10 5 2 2 3 3-4 4-1m173 20 6 3 3 4 3-5 5-2"/>
+        </g>
+      </svg>
+      <h2>这次，想去哪儿？</h2>
+      <p>说说想去的城市，或是你喜欢的风景。还没想好也没关系，我们一起挑。</p>
+      <h3>试着这样问</h3>
+      <button v-for="q in quick" :key="q" :disabled="plannerUi.busy" @click="send(q)">{{ q }}<span>↗</span></button>
     </div>
     <div v-for="(m,i) in plannerUi.messages" :key="i" :class="['msg',m.role === 'assistant' ? 'ai' : m.role]">
       <div v-if="m.role === 'user'" class="bubble">{{ m.text }}</div>
       <div v-else-if="m.role === 'error'" class="notice" role="alert">{{ m.text }}</div>
-      <template v-else><div class="msg-who"><span class="ava"><img src="/mascot/mascot-v4-front-bust.png" alt=""></span>游小满 <span>AI 生成</span></div>
+      <template v-else><div class="msg-who">游小满 <span>AI 生成</span></div>
         <div class="ai-block"><div v-for="(line,j) in (m.text || '').split('\n')" :key="j">
           <template v-for="(part,k) in parts(line)" :key="k"><b v-if="part.startsWith('**')">{{ part.slice(2,-2) }}</b><span v-else>{{ part }}</span></template>
-        </div><AgentCard v-for="(c,j) in m.cards || []" :key="j" :card="c"/>
+        </div><template v-for="(c,j) in m.cards || []" :key="j">
+          <button v-if="c.intent==='PLAN_DRAFT' && plannerUi.draft" class="open-plan" @click="navigate('plan');plannerUi.board='draft';plannerUi.chatOpen=false">查看当前计划 →</button>
+          <button v-else-if="c.type==='requirements' && i===plannerUi.messages.length-1" class="open-plan" :disabled="plannerUi.busy" @click="plannerUi.intake=c.data">补充出行条件 →</button>
+          <AgentCard v-else-if="c.type!=='requirements'" :card="c"/>
+        </template>
         <button v-if="i === plannerUi.messages.length-1 && m.text?.includes('回复‘确认开始规划’即可')" class="chip" :disabled="plannerUi.busy" @click="send('确认开始规划')">确认开始规划</button>
         <div v-if="m.disclaimers?.length" class="wx-tip">{{ [...new Set(m.disclaimers)].map(c=>disclaimerText[c]).filter(Boolean).join('；') }}</div></div>
       </template>
     </div>
     <div v-if="plannerUi.busy" class="msg"><div class="typing"><i></i><i></i><i></i></div></div>
   </div>
-  <div class="composer"><form class="input-row" @submit.prevent="send(plannerUi.prompt)">
-    <input id="prompt" v-model="plannerUi.prompt" :disabled="plannerUi.busy" autocomplete="off" placeholder="说个地名，比如「武当山」…" aria-label="给行程助手发送消息">
-    <button class="round" type="button" :disabled="!SR" :class="{listening}" :aria-pressed="listening" :title="SR ? '语音输入' : '当前浏览器不支持语音输入'" @click="toggleSpeech"><svg class="ico"><use href="#i-mic"/></svg></button>
-    <button class="round send" type="submit" :disabled="plannerUi.busy" title="发送"><svg class="ico"><use href="#i-send"/></svg></button>
+  <form class="desk-compose" @submit.prevent="send(plannerUi.prompt)">
+    <textarea id="prompt" v-model="plannerUi.prompt" maxlength="300" rows="3" :disabled="plannerUi.busy"
+      @keydown.enter="e=>{if(!e.isComposing && !e.shiftKey){e.preventDefault();send(plannerUi.prompt)}}"
+      placeholder="说说你的旅行想法…" aria-label="给行程助手发送消息"></textarea>
+    <div><button class="round" type="button" :disabled="!SR" :class="{listening}" :aria-pressed="listening" :title="SR ? '语音输入' : '当前浏览器不支持语音输入'" @click="toggleSpeech"><svg class="ico"><use href="#i-mic"/></svg></button>
+      <small>{{ plannerUi.busy?'正在思考…':'Enter 发送' }}</small>
+      <button class="round send" type="submit" :disabled="plannerUi.busy || !plannerUi.prompt.trim()" title="发送" aria-label="发送"><svg class="ico"><use href="#i-send"/></svg></button>
+    </div>
   </form>
-  <div v-show="plannerUi.showActions" class="draft-actions"><button class="btn btn-outline" type="button" :disabled="plannerUi.busy" @click="regenerate">换一版</button>
-    <button class="btn btn-primary" type="button" :disabled="plannerUi.busy" @click="openSave"><svg class="ico"><use href="#i-check"/></svg>确认保存到行程</button></div>
-  <p class="hint">回车发送 · 确认前不会写进行程</p></div>
-</section>
+  <small class="chat-foot">AI 生成的行程仅供参考，确认后再保存</small>
+</aside>
+<TripQuestions v-if="plannerUi.intake"/>
 </template>
-

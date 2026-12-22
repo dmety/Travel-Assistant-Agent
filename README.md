@@ -55,7 +55,7 @@ Agent 由模型看着工具清单自己决定查什么，工具执行仍在 Java
 
 原七个页面保留 URL，另提供免登录的 `/demo.html` 本地演示。页面交互由 Vue 组件和响应式状态管理，地图 SDK、语音识别及下载通过浏览器接口接入。
 
-服务端 Maven 构建需要 Node.js 24 和 npm。构建会按锁文件将依赖安装到用户缓存目录，生成的网页放在服务端 `target/generated-web/` 并打入 JAR。单独构建网页可运行 `node travel-web/build.mjs`。修改页面后需重新构建服务端以加载新资源。
+服务端 Maven 构建需要 Node.js 24 和 npm。构建会按锁文件将依赖安装到用户缓存目录，生成的网页放在服务端 `target/generated-web/` 并打入 JAR。Windows 本地启动脚本默认优先读取 `travel-server/target/generated-web/static/`，缺失的资源从 JAR 加载。只修改 Vue 时，在项目根目录运行 `node travel-web/build.mjs` 后刷新 [8080 首页](http://localhost:8080/) 即可验收。修改后端或发布独立 JAR 时，仍需重新打包并重启。
 
 前端开发时，先启动后端，再进入 `travel-web` 执行 `npm run dev`，打开终端显示的地址。开发服务默认将 `/api` 代理到 `http://127.0.0.1:8080`。后端使用其他地址时，可通过环境变量 `TRAVEL_WEB_API_URL` 指定。生产构建使用 `npm run build`，构建后可用 `npm run preview` 预览。
 
@@ -82,7 +82,7 @@ Agent 由模型看着工具清单自己决定查什么，工具执行仍在 Java
 java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persistence=json
 ```
 
-打开 [登录页](http://localhost:8080/)，登录后进入行程工作台。可访问 [健康检查](http://localhost:8080/api/health) 确认服务是否就绪。使用其他端口时，请同步修改链接中的 `8080`。
+打开 [首页](http://localhost:8080/)，点击右上角的 [登录](http://localhost:8080/login)，登录后进入行程工作台。可访问 [健康检查](http://localhost:8080/api/health) 确认服务是否就绪。使用其他端口时，请同步修改链接中的 `8080`。
 
 **日常使用（默认 MySQL）**
 
@@ -184,7 +184,7 @@ java -jar travel-client/target/travel-client-0.1.0-SNAPSHOT.jar http://localhost
 | `ATTRACTION_KB_PATH` | 数据目录下的 `attractions_index.json` | 只读景点运行索引路径 |
 | `TICKET_RULE_FILE` | 数据目录下的 `ticket_rules.json` | 三景点规则与字段级来源，人工核验快照 |
 | `TICKET_CHANNEL_FILE` | 数据目录下的 `ticket_channels.json` | 人工维护的官方购票入口文件路径 |
-| `AMAP_KEY` | 空 | **高德地图开放平台**的 Web 服务密钥，用于地点、天气和路线查询；也接受 `AMAP_API_KEY`。属于地图数据接口，不是模型 |
+| `AMAP_KEY` | 空 | 高德 Web 服务密钥，也接受 `AMAP_API_KEY`。工作台通过登录后可用的 `/api/map/base` 获取高德静态底图，拖动和缩放停止后刷新。需开通静态地图权限，地点、天气和路线查询也使用此密钥。 |
 | `AMAP_TIMEOUT_MS` | `4000` | 高德查询超时（毫秒） |
 | `BAIDU_AK` | 空 | **百度地图开放平台**的 AK，第二数据源（餐饮 POI）；缺失时该链路降级，不编造结果。同样属于地图数据接口 |
 | `BAIDU_TIMEOUT_MS` | `4000` | 百度查询超时（毫秒）。`BAIDU_SK` 只供 Python 侧 SN 签名用，Java 服务不读取 |

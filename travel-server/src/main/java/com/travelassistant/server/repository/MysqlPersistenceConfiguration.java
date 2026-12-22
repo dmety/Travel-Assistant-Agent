@@ -40,6 +40,11 @@ public class MysqlPersistenceConfiguration {
       @Value("${travel.data-directory}") String directory,
       @Value("${travel.mysql.import-json:false}") boolean importJson) {
     JdbcTemplate jdbc = new JdbcTemplate(ds);
+    jdbc.execute("CREATE TABLE IF NOT EXISTS travel_wishes ("
+        + "id BIGINT AUTO_INCREMENT PRIMARY KEY, owner VARCHAR(191) NOT NULL, "
+        + "city VARCHAR(100) NOT NULL, name VARCHAR(255) NOT NULL, tag VARCHAR(120), "
+        + "description TEXT, image VARCHAR(512), UNIQUE KEY uq_wish(owner,city,name)"
+        + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin");
     // 启动时创建缺失的业务表。IF NOT EXISTS 不会修改已有表结构。
     for (String table : JdbcRecordTable.TABLES) {
       String title = switch (table) {

@@ -31,3 +31,10 @@ function Get-TravelServerPort([string]$Override) {
     }
     return $port
 }
+
+# Local launches use the same Vue output as Maven. Keep the packaged UI as fallback.
+function Set-TravelLocalWebRoot {
+    if (-not $env:SPRING_WEB_RESOURCES_STATICLOCATIONS -and -not $env:SPRING_WEB_RESOURCES_STATIC_LOCATIONS) {
+        $env:SPRING_WEB_RESOURCES_STATICLOCATIONS = 'file:./travel-server/target/generated-web/static/,classpath:/static/'
+    }
+}
