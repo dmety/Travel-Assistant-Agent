@@ -94,6 +94,7 @@ function priceText(value) { return value == null ? '未知' : typeof value === '
 </script>
 <template>
 <div class="view" id="viewTicket" :hidden="plannerUi.activeView !== 'ticket'">
+  <div class="trips-head"><h1>票务查询</h1><span class="sub">查看行程中的景点门票与预约信息</span></div>
   <div class="tk">
     <div v-if="loading || error || !site" class="trip-empty" aria-live="polite">
       <b>{{ loading ? '正在读取行程' : error ? '行程读取失败' : spots.length ? '票价尚未核验' : '还没有行程景点' }}</b>

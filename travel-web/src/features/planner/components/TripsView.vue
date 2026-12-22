@@ -1,5 +1,5 @@
 <script setup>
-import { plannerUi } from "../../../stores/planner.js";
+import { plannerUi, navigate } from "../../../stores/planner.js";
 import { exportText, exportPdf as downloadPdf, openTickets } from "../actions.js";
 import { ref, computed, watch } from 'vue';
 import { selectedTrip, openTrip } from '../selection.js';
@@ -30,7 +30,9 @@ watch(()=>[plannerUi.activeView,selectedTrip.value], ([view,id])=>{if(view === '
   <TripWorkstation v-if="selectedTrip" :id="selectedTrip" />
   <div v-show="!selectedTrip">
     <p v-if="message" role="status">{{ message }}</p>
-    <div v-if="loading || error || !trips.length" class="trip-empty">{{ loading ? '正在读取…' : error || '还没有保存的行程。请先在规划中保存草案。' }}</div>
+    <div v-if="loading || error || !trips.length" class="trip-empty">{{ loading ? '正在读取…' : error || '保存后的旅行计划会出现在这里。' }}
+      <button v-if="!loading && !error" class="desk-red" @click="plannerUi.board=plannerUi.draft?'draft':'popular';navigate('plan')">{{ plannerUi.draft?'查看当前计划':'发现旅行灵感' }}</button>
+    </div>
     <div v-else class="trip-list">
       <div v-for="t in trips" :key="t.id" class="trip-card"><h3>{{ t.title || '未命名行程' }}</h3><div class="m">{{ bits(t) }}</div>
         <div class="acts"><button class="btn btn-outline" @click="exportText(t.id)">导出行程单</button>

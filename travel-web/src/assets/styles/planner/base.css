@@ -1,71 +1,61 @@
-
+/* 与首页、登录页共用暖白纸面和墨色操作区。系统外观可由顶栏手动覆盖。 */
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
 :root {
-  color-scheme: light;
-  --paper:#F7F4EE; --paper-2:#EFEAE0; --paper-3:#E7E0D2; --surface-warm:#FCFAF5;
-  --ink:#20241E; --text:#20241E; --text-2:#4A4F46; --text-3:#6E6A5E; --muted-2:#8A8577;
-  --line:#DED7C9; --line-strong:#C4BAA6; --field-line:#9C9282;
-  --pine:#1E4A3E; --pine-hover:#163A30; --pine-soft:#E4EDE7; --pine-line:#BBD0C4;
-  --pine-text:#1E4A3E;
-  --clay:#B4542A; --clay-soft:#F6E8DF; --clay-line:#E3C4B1;
-  --ok:#2E6B52; --ok-soft:#E7F0EA; --warn:#8A6212; --warn-soft:#F8EFDC;
-  --warn-line:#E8D6AE; --err:#A03A2C; --err-soft:#F8E7E3; --err-line:#E8C6BE;
-  /* 示意底图与图例的水面色；百度矢量样式已不再写 water 规则（本版本会刷坏水面填充层），矢量水面走百度默认蓝 */
-  --water-fill:#AECDE0; --water-stroke:#84AEC8;
-  --surface:#FFFFFF; --surface-2:#EFEAE0; --bg:var(--paper);
-  --glass:rgba(252,250,245,.96);
-  --action-bg:var(--pine); --action-fg:#FFFFFF; --action-bg-hover:var(--pine-hover);
-  /* blocks 搬来的样式用 --primary 命名，这里做一层别名，避免两套命名并存 */
-  --primary:var(--pine); --primary-hover:var(--pine-hover);
-  --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
+  color-scheme: light dark;
+  --paper:light-dark(#f2f2f1,#191918);
+  --paper-2:light-dark(#ebebe9,#222221);
+  --paper-3:light-dark(#dededb,#383836);
+  --surface:light-dark(#fff,#282827);
+  --surface-warm:light-dark(#fdfdfc,#232322);
+  --surface-2:var(--paper-2);
+  --bg:var(--paper);
+  --glass:light-dark(rgb(255 255 255 / .95),rgb(40 40 39 / .95));
+  --ink:light-dark(#1d1d1d,#f7f7f4);
+  --text:var(--ink);
+  --text-2:light-dark(#474745,#cccac5);
+  --text-3:light-dark(#656562,#b3b3af);
+  --muted-2:light-dark(#73736f,#aaa9a6);
+  --line:light-dark(#e4e4e1,#41413e);
+  --line-strong:light-dark(#d3d3d0,#52524f);
+  --line-strong-warm:var(--line);
+  --field-line:light-dark(#c4c4c0,#62625e);
+  --action-bg:var(--ink);
+  --action-fg:var(--paper);
+  --action-bg-hover:light-dark(#000,#fff);
+  --pine:var(--ink);
+  --pine-text:var(--ink);
+  --pine-hover:var(--action-bg-hover);
+  --pine-soft:var(--paper-2);
+  --pine-line:var(--line-strong);
+  --primary:var(--action-bg);
+  --primary-hover:var(--action-bg-hover);
+  --primary-soft:var(--pine-soft);
+  --primary-line:var(--pine-line);
+  --clay:light-dark(#81583d,#e2b590);
+  --clay-soft:light-dark(#f6f1ec,#352c25);
+  --clay-line:light-dark(#dfd3c7,#5b4739);
+  --ok:light-dark(#32654e,#8ec9ab);
+  --ok-soft:light-dark(#eef5f0,#21332a);
+  --ok-line:light-dark(#c4d9cb,#446152);
+  --warn:light-dark(#865909,#e3bd74);
+  --warn-soft:light-dark(#fbf5e9,#332c21);
+  --warn-line:light-dark(#eadaba,#614f31);
+  --err:light-dark(#a33023,#ffa496);
+  --err-soft:light-dark(#fbefed,#382421);
+  --err-line:light-dark(#e8c6be,#60423e);
+  --water-fill:light-dark(#cbdde5,#2b3c45);
+  --water-stroke:light-dark(#a9c3d0,#48616d);
+  --map-line:light-dark(white,#292928);
+  --route-color:light-dark(#565653,#d1d1cc);
   --fs-xs:12px; --fs-sm:14px; --fs-md:16px; --fs-lg:20px; --fs-xl:25px;
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px; --sp-8:32px;
-  --r-sm:3px; --r-ctl:6px; --r-card:10px; --r-lg:16px; --r-pill:999px;
-  --shadow-1:0 1px 2px rgba(46,42,32,.06),0 1px 3px rgba(46,42,32,.05);
-  --shadow-2:0 4px 14px rgba(46,42,32,.08),0 2px 4px rgba(46,42,32,.04);
-  --shadow-3:0 18px 48px rgba(46,42,32,.12),0 6px 12px rgba(46,42,32,.05);
-  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
-}
-
-/* ---------- 深色：纸换成夜里的墨，绿与陶土提亮一档保住对比度 ---------- */
-html[data-theme="dark"] {
-    --paper:#171A16; --paper-2:#1F231D; --paper-3:#262B23; --surface-warm:#1C2019;
-    --ink:#E8E4D8; --text:#E8E4D8; --text-2:#C6C1B2; --text-3:#9A9484; --muted-2:#7E7969;
-    --line:#333A31; --line-strong:#47503F; --field-line:#5A6455;
-    --pine:#4E8C72; --pine-hover:#5C9C81; --pine-soft:#22332C; --pine-line:#3E5C4F;
-    --pine-text:#9ACDB4;
-    --clay:#D9805A; --clay-soft:#33231B; --clay-line:#4E3628;
-    --ok:#6FAF93; --ok-soft:#1F2E27; --warn:#D8A85C; --warn-soft:#2E2519;
-    --warn-line:#4A3A22; --err:#E08C7C; --err-soft:#33201C; --err-line:#4E302A;
-    --water-fill:#1C3446; --water-stroke:#2A4C66;
-    --surface:#212620; --surface-2:#242A23; --bg:var(--paper);
-    --glass:rgba(28,32,25,.94);
-    --action-bg:#2F6B57; --action-fg:#F2F7F3; --action-bg-hover:#38795F;
-    --primary:var(--pine); --primary-hover:var(--pine-hover);
-    --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
-    --shadow-1:0 1px 2px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.34);
-    --shadow-2:0 4px 14px rgba(0,0,0,.46),0 2px 4px rgba(0,0,0,.30);
-    --shadow-3:0 18px 48px rgba(0,0,0,.56),0 6px 12px rgba(0,0,0,.36);
-}
-@media (prefers-color-scheme:dark) {
-  html:not([data-theme="light"]) {
-    --paper:#171A16; --paper-2:#1F231D; --paper-3:#262B23; --surface-warm:#1C2019;
-    --ink:#E8E4D8; --text:#E8E4D8; --text-2:#C6C1B2; --text-3:#9A9484; --muted-2:#7E7969;
-    --line:#333A31; --line-strong:#47503F; --field-line:#5A6455;
-    --pine:#4E8C72; --pine-hover:#5C9C81; --pine-soft:#22332C; --pine-line:#3E5C4F;
-    --pine-text:#9ACDB4;
-    --clay:#D9805A; --clay-soft:#33231B; --clay-line:#4E3628;
-    --ok:#6FAF93; --ok-soft:#1F2E27; --warn:#D8A85C; --warn-soft:#2E2519;
-    --warn-line:#4A3A22; --err:#E08C7C; --err-soft:#33201C; --err-line:#4E302A;
-    --water-fill:#1C3446; --water-stroke:#2A4C66;
-    --surface:#212620; --surface-2:#242A23; --bg:var(--paper);
-    --glass:rgba(28,32,25,.94);
-    --action-bg:#2F6B57; --action-fg:#F2F7F3; --action-bg-hover:#38795F;
-    --primary:var(--pine); --primary-hover:var(--pine-hover);
-    --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
-    --shadow-1:0 1px 2px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.34);
-    --shadow-2:0 4px 14px rgba(0,0,0,.46),0 2px 4px rgba(0,0,0,.30);
-    --shadow-3:0 18px 48px rgba(0,0,0,.56),0 6px 12px rgba(0,0,0,.36);
-  }
+  --r-sm:6px; --r-ctl:10px; --r-card:15px; --r-lg:22px; --r-pill:999px;
+  --shadow-1:0 1px 5px light-dark(#0000000d,#0003);
+  --shadow-2:0 4px 16px light-dark(#0000000d,#0004),var(--shadow-1);
+  --shadow-3:0 14px 44px light-dark(#00000012,#0005),var(--shadow-1);
+  --font:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+  --ease:cubic-bezier(.22,.72,.24,1);
 }
 
 *,*::before,*::after{box-sizing:border-box}
@@ -79,7 +69,7 @@ p{margin:0} ul,ol{margin:0;padding:0;list-style:none}
 a{color:var(--pine-text);text-decoration:none} a:hover{color:var(--pine-hover)}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
-:focus-visible{outline:2px solid var(--clay);outline-offset:2px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 svg{display:block;max-width:100%}
 svg.ico{width:1em;height:1em;display:inline-block;vertical-align:-.15em;flex:0 0 auto;
   fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -95,13 +85,33 @@ svg.ico{width:1em;height:1em;display:inline-block;vertical-align:-.15em;flex:0 0
 .brand b{font-size:var(--fs-md);font-weight:600;letter-spacing:.02em}
 .brand small{display:block;font-size:var(--fs-xs);color:var(--text-3);line-height:1.2}
 .top-sep{width:1px;height:24px;background:var(--line);flex:0 0 auto}
-.vtabs{display:flex;gap:2px;padding:3px;background:var(--paper-2);
-  border:1px solid var(--line);border-radius:var(--r-pill);flex:0 0 auto}
-.vtabs button{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 12px;
+.vtabs{
+  --tab-inset:4px;
+  position:relative;isolation:isolate;display:grid;
+  grid-template-columns:repeat(var(--tab-count),clamp(68px,5.7vw,86px));
+  padding:var(--tab-inset);background:var(--paper-2);border-radius:var(--r-pill);flex:0 0 auto;
+}
+.vtabs::before{
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  inset:var(--tab-inset) auto var(--tab-inset) var(--tab-inset);
+  width:calc((100% - 2 * var(--tab-inset)) / var(--tab-count));
+  border-radius:var(--r-pill);background:var(--surface);box-shadow:var(--shadow-1);
+  transform:translateX(calc(var(--tab-index) * 100%));
+}
+.vtabs button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;
   border-radius:var(--r-pill);font-size:var(--fs-xs);color:var(--text-3)}
 .vtabs button:hover{color:var(--ink)}
-.vtabs button[aria-selected="true"]{background:var(--surface);color:var(--pine-text);
-  font-weight:600;box-shadow:var(--shadow-1)}
+.vtabs button[aria-selected="true"]{color:var(--ink);font-weight:600}
+.topbar :is(.tbtn,.iconbtn){border-radius:var(--r-pill);border-color:var(--line)}
+@media (prefers-reduced-motion:no-preference){
+  .vtabs::before{transition:transform .36s var(--ease),background-color .25s}
+  body,.topbar,.vtabs,.view,.ai-panel,.composer,.map-stage,.map-legend,.map-pill,
+  button,input,select,textarea,.tbtn,.chip,.round,.ai-block{
+    transition:background-color .22s,color .22s,border-color .22s,box-shadow .22s;
+  }
+  .view:not([hidden]){animation:show-view .23s var(--ease)}
+}
+@keyframes show-view{from{opacity:.4}to{opacity:1}}
 .trip-name{font-size:var(--fs-sm);font-weight:600;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;max-width:240px}
 .trip-meta{font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap}
@@ -179,13 +189,12 @@ svg.ico{width:1em;height:1em;display:inline-block;vertical-align:-.15em;flex:0 0
   border:1px solid var(--line);color:var(--text-3);background:var(--paper-2)}
 .fd-tag.rec{border-color:var(--pine-line);background:var(--pine-soft);color:var(--pine-text)}
 .fd-tag.st-verified{border-color:var(--ok-line);background:var(--ok-soft);color:var(--ok)}
-.fd-tag.st-pending{border-color:#E4C4AE;background:var(--clay-soft);color:var(--clay)}
+.fd-tag.st-pending{border-color:var(--clay-line);background:var(--clay-soft);color:var(--clay)}
 .fd-empty{padding:36px 20px;text-align:center;color:var(--text-3);font-size:var(--fs-sm)}
 /* 灵感层特色菜：对话里那套「先说当地吃什么」的线索，落到卡片上方 */
 .fd-hints{padding:10px 12px;margin:10px 0 14px;background:var(--clay-soft);
-  border:1px solid #E4C4AE;border-radius:var(--r-card)}
+  border:1px solid var(--clay-line);border-radius:var(--r-card)}
 .fd-h-t{font-size:var(--fs-xs);font-weight:600;color:var(--clay);margin-bottom:7px}
 .fd-h-list{display:flex;gap:6px;flex-wrap:wrap}
 .fd-h-chip{font-size:var(--fs-xs);padding:3px 10px;border-radius:var(--r-pill);
   background:var(--surface);border:1px solid var(--line-strong);color:var(--text-2)}
-

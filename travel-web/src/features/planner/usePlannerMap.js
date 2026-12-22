@@ -1,10 +1,16 @@
 import { ref, shallowRef, watch, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { request } from '../../services/http.js';
 import { plannerUi as ui, notify } from '../../stores/planner.js';
+export function numberedDays(draft,day=0) {
+  let number=0;
+  return (draft?.dailySchedules || []).map(d=>({...d,items:(d.items || []).map(item=>({...item,day:d.dayIndex,number:++number}))}))
+    .filter(d=>!day || d.dayIndex===day);
+}
 export function usePlannerMap() {
-  const map=shallowRef(null), live=ref(false), note=ref('示意底图 · 非导航用'), scenicOn=ref(true), scenic=ref([]);
+  const map=shallowRef(null), live=ref(false), note=ref('正在加载地图…'), scenicOn=ref(true), scenic=ref([]);
+  const amap=ref(null);
   const scale=ref(1), x=ref(0), y=ref(0), dragging=ref(false);
-  const points=computed(()=>(ui.draft?.dailySchedules || []).filter(d=>!ui.mapFocus.day || d.dayIndex===ui.mapFocus.day).flatMap(d=>(d.items || []).map(i=>({...i,day:d.dayIndex}))));
+  const points=computed(()=>numberedDays(ui.draft,ui.mapFocus.day).flatMap(d=>d.items));
   const anchors=[[33,74],[42,62],[50,54],[58,46],[65,38],[72,30],[48,68],[56,60],[64,52],[71,44],[78,36],[82,27]];
   const pins=computed(()=>points.value.map((p,i)=>({...p,x:anchors[i%anchors.length][0],y:anchors[i%anchors.length][1]})));
   const transform=computed(()=>({transform:'translate3d(' + x.value + 'px,' + y.value + 'px,0) scale(' + scale.value + ')'}));
@@ -37,8 +43,8 @@ export function usePlannerMap() {
   function clearMarkers(list) { if (map.value) for (const m of list) try { map.value.removeOverlay(m); } catch {} list.length=0; }
   function addMarker(lng,lat,p,index,scenicPoint=false) {
     const B=window.BMapGL, marker=new B.Marker(new B.Point(lng,lat),{title:p.name});
-    const label=new B.Label(scenicPoint ? String(p.name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) : String(index+1),{position:new B.Point(lng,lat),offset:new B.Size(15,-25)});
-    label.setStyle({border:'1px solid #416754',borderRadius:'12px',padding:'2px 6px',color:'#244738',backgroundColor:'#fcfaf5'});
+    const label=new B.Label(scenicPoint ? String(p.name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) : String(p.number ?? index+1),{position:new B.Point(lng,lat),offset:new B.Size(15,-25)});
+    label.setStyle({border:'1px solid #a9a9a6',borderRadius:'12px',padding:'2px 6px',color:'#1d1d1d',backgroundColor:'#fdfdfc'});
     marker.addEventListener('click',()=>select(p)); label.addEventListener('click',()=>select(p));
     map.value.addOverlay(marker); map.value.addOverlay(label);
     (scenicPoint ? scenicMarkers : markers).push(marker,label);
@@ -55,12 +61,13 @@ export function usePlannerMap() {
     })));
     if (n!==sequence || !map.value) return;
     const valid=coords.filter(Boolean);
-    if (valid.length>1) { const line=new B.Polyline(valid,{strokeColor:'#B4542A',strokeWeight:3,strokeOpacity:.8}); map.value.addOverlay(line); markers.push(line); }
+    if (valid.length>1) { const line=new B.Polyline(valid,{strokeColor:'#454543',strokeWeight:3,strokeOpacity:.8}); map.value.addOverlay(line); markers.push(line); }
     if (valid.length) try { map.value.setViewport(valid,{margins:[70,70,70,70]}); } catch {}
   }
   let scenicSeq=0;
   const cache=new Map();
   async function loadScenic() {
+    if (amap.value) return;
     clearMarkers(scenicMarkers); scenic.value=[];
     if (!map.value || !live.value || !scenicOn.value) return;
     const n=++scenicSeq;
@@ -80,6 +87,11 @@ export function usePlannerMap() {
   function toggleScenic() { scenicOn.value=!scenicOn.value; loadScenic(); }
   async function initialize() {
     try {
+      const status=await request('/api/location/status').catch(()=>null);
+      if (disposed) return;
+      amap.value=!!status?.configured;
+      if (amap.value) return;
+      note.value='示意底图 · 非导航用';
       const cfg=await request('/api/map/config');
       if (!cfg?.enabled || !cfg.ak || disposed) return;
       if (!window.BMapGL) {
@@ -102,6 +114,5 @@ export function usePlannerMap() {
   function mount(el) { stage=el; initialize(); if (window.ResizeObserver) { resizeObserver=new ResizeObserver(()=>{try {map.value?.resize?.();} catch {}}); resizeObserver.observe(el); } }
   watch(points,draw); watch(()=>ui.city,loadScenic);
   onUnmounted(()=>{disposed=true;sequence++;scenicSeq++;clearTimeout(timer);resizeObserver?.disconnect();clearMarkers(markers);clearMarkers(scenicMarkers);script?.remove();});
-  return {live,note,scenicOn,scenic,pins,transform,dragging,zoom,wheel,down,move,up,reset,select,toggleScenic,mount};
+  return {live,amap,points,note,scenicOn,scenic,pins,transform,dragging,zoom,wheel,down,move,up,reset,select,toggleScenic,mount};
 }
-

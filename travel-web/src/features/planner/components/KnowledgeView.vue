@@ -30,7 +30,7 @@ async function search(city) {
   } catch(e) { if (n === searchRevision) searchError.value = e.message; }
   finally { if (n === searchRevision) searching.value = false; }
 }
-function ticketStatus(s) { return s === 'VERIFIED' ? '已核验' : s || ''; }
+function ticketStatus(s) { return s?.toUpperCase() === 'VERIFIED' ? '已核验' : '待核验'; }
 watch(()=>plannerUi.activeView, v=>{if(v === 'kb') refresh();},{immediate:true});
 </script>
 <template>

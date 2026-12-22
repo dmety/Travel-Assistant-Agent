@@ -1,62 +1,3 @@
-/* 票务视图强制浅色：设计稿 design/ticket.html 是浅色纸面稿，无论整站主题深浅，
-   本视图都用设计稿那一套浅色令牌，保证「和设计稿一模一样」。只作用于 #viewTicket，
-   不污染其他视图。令牌值取自 tokens.css :root 第一版色板。 */
-#viewTicket{
-  color-scheme:light;
-  --paper:#F7F4EE; --paper-2:#EFEAE0; --paper-3:#E7E0D2; --surface-warm:#FCFAF5;
-  --ink:#20241E; --text:#20241E; --text-2:#4A4F46; --text-3:#6E6A5E; --muted-2:#8A8577;
-  --line:#DED7C9; --line-strong:#C4BAA6; --field-line:#9C9282;
-  --pine:#1E4A3E; --pine-hover:#163A30; --pine-soft:#E4EDE7; --pine-line:#BBD0C4; --pine-text:#1E4A3E;
-  --clay:#B4542A; --clay-soft:#F6E8DF; --clay-line:#E3C4B1;
-  --ok:#2E6B52; --ok-soft:#E7F0EA; --ok-line:#BBD0C4;
-  --warn:#8A6212; --warn-soft:#F8EFDC; --warn-line:#E8D6AE;
-  --err:#A03A2C; --err-soft:#F8E7E3; --err-line:#E8C6BE;
-  --surface:#FFFFFF; --surface-2:#EFEAE0; --bg:var(--paper);
-  --action-bg:var(--pine); --action-fg:#FFFFFF; --action-bg-hover:var(--pine-hover);
-  --primary:var(--pine); --primary-hover:var(--pine-hover);
-  --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
-  --shadow-1:0 1px 2px rgba(46,42,32,.06),0 1px 3px rgba(46,42,32,.05);
-  --shadow-2:0 4px 14px rgba(46,42,32,.08),0 2px 4px rgba(46,42,32,.04);
-}
-/* 问题清单：票务视图原样写死浅色，切深色时其他视图变夜墨、唯独票务还是纸白，割裂。
-   现补深色覆盖：令牌值取自全站 html[data-theme=dark] 同一套夜墨色板；浅色那一套保持不动，
-   设计稿观感在浅色下不变，深色下随站点一起变暗。两种深色触发写法与主壳一致。 */
-html[data-theme="dark"] #viewTicket{
-  color-scheme:dark;
-  --paper:#171A16; --paper-2:#1F231D; --paper-3:#262B23; --surface-warm:#1C2019;
-  --ink:#E8E4D8; --text:#E8E4D8; --text-2:#C6C1B2; --text-3:#9A9484; --muted-2:#7E7969;
-  --line:#333A31; --line-strong:#47503F; --field-line:#5A6455;
-  --pine:#4E8C72; --pine-hover:#5C9C81; --pine-soft:#22332C; --pine-line:#3E5C4F; --pine-text:#9ACDB4;
-  --clay:#D9805A; --clay-soft:#33231B; --clay-line:#4E3628;
-  --ok:#6FAF93; --ok-soft:#1F2E27; --ok-line:#3E5C4F;
-  --warn:#D8A85C; --warn-soft:#2E2519; --warn-line:#4A3A22;
-  --err:#E08C7C; --err-soft:#33201C; --err-line:#4E302A;
-  --surface:#212620; --surface-2:#242A23; --bg:var(--paper);
-  --action-bg:#2F6B57; --action-fg:#F2F7F3; --action-bg-hover:#38795F;
-  --primary:var(--pine); --primary-hover:var(--pine-hover);
-  --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
-  --shadow-1:0 1px 2px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.34);
-  --shadow-2:0 4px 14px rgba(0,0,0,.46),0 2px 4px rgba(0,0,0,.30);
-}
-@media (prefers-color-scheme:dark){
-  html:not([data-theme="light"]) #viewTicket{
-    color-scheme:dark;
-    --paper:#171A16; --paper-2:#1F231D; --paper-3:#262B23; --surface-warm:#1C2019;
-    --ink:#E8E4D8; --text:#E8E4D8; --text-2:#C6C1B2; --text-3:#9A9484; --muted-2:#7E7969;
-    --line:#333A31; --line-strong:#47503F; --field-line:#5A6455;
-    --pine:#4E8C72; --pine-hover:#5C9C81; --pine-soft:#22332C; --pine-line:#3E5C4F; --pine-text:#9ACDB4;
-    --clay:#D9805A; --clay-soft:#33231B; --clay-line:#4E3628;
-    --ok:#6FAF93; --ok-soft:#1F2E27; --ok-line:#3E5C4F;
-    --warn:#D8A85C; --warn-soft:#2E2519; --warn-line:#4A3A22;
-    --err:#E08C7C; --err-soft:#33201C; --err-line:#4E302A;
-    --surface:#212620; --surface-2:#242A23; --bg:var(--paper);
-    --action-bg:#2F6B57; --action-fg:#F2F7F3; --action-bg-hover:#38795F;
-    --primary:var(--pine); --primary-hover:var(--pine-hover);
-    --primary-soft:var(--pine-soft); --primary-line:var(--pine-line);
-    --shadow-1:0 1px 2px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.34);
-    --shadow-2:0 4px 14px rgba(0,0,0,.46),0 2px 4px rgba(0,0,0,.30);
-  }
-}
 /* 兜底：票务视图里带 hidden 的子块（购票头/加载条/票价/渠道/建议）必须真正不绘制。
    这些块自带 display:flex/grid，会盖过 UA 默认的 [hidden]{display:none}，导致没数据时
    仍露出半初始化的「购票辅助」死栏。此规则把它们强制收起，空态只剩一句提示。 */
@@ -164,4 +105,3 @@ html[data-theme="dark"] .ai-head .ai-ico{color:var(--pine-text)}
   html:not([data-theme="light"]) .check.low,
   html:not([data-theme="light"]) .ai-head .ai-ico{color:var(--pine-text)}
 }
-

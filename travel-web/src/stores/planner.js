@@ -1,5 +1,7 @@
 import { reactive } from 'vue';
 export const plannerUi = reactive({
+  intake:null,
+  board:'popular', browseCity:'', chatOpen:false, draftCity:'',
   activeView:'plan', title:'还没有行程', meta:'说一句话开始规划', user:'加载中', members:[],
   canExport:false, canPdf:false, query:'', prompt:'', busy:false, draftStatus:'草案未保存',
   showActions:false, collapsed:false, saveOpen:false, saving:false, saveError:'',
@@ -27,6 +29,7 @@ export function notify(message) {
 }
 export function focusPoint(name) {
   navigate('plan');
+  plannerUi.board='map';
   const items=(plannerUi.draft?.dailySchedules || []).flatMap(d=>d.items || []);
   const found=items.find(x=>x.name === name);
   if (found) plannerUi.selectedPoint=found;

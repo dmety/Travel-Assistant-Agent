@@ -2,7 +2,8 @@
 const tokens = () => import('../assets/styles/tokens.css?inline');
 const components = () => import('../assets/styles/components.css?inline');
 const styles = {
-  '/': [() => import('../assets/styles/pages/index.css?inline')],
+  '/': [() => import('../assets/styles/pages/home.css?inline')],
+  '/login': [() => import('../assets/styles/pages/index.css?inline')],
   '/planner': [() => import('../assets/styles/pages/planner.css?inline')],
   '/admin': [tokens, () => import('../assets/styles/pages/admin.css?inline')],
   '/api-console': [() => import('../assets/styles/pages/api-console.css?inline')],

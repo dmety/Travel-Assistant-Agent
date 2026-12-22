@@ -77,8 +77,7 @@ onMounted(async () => {
   </div>
   <div class="screen">
     <section class="panel m-login" :class="{active:panel === 'pLogin'}" id="pLogin">
-      <div class="m-login-mount"><div class="mascot-svg"><img class="m-idle" src="/mascot/mascot-v4-front-idle.png" alt=""></div></div>
-      <div class="mascot-cap-m">嗨，我是小满。想去哪儿，说一句就行。</div>
+      <h2 style="margin-bottom:24px">欢迎回来</h2>
       <form class="login-form" @submit.prevent="login">
         <input class="field" id="loginUser" v-model="username" placeholder="用户名" autocomplete="username">
         <input class="field" id="loginPass" v-model="password" type="password" placeholder="密码" autocomplete="current-password">

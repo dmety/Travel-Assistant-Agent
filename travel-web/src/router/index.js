@@ -2,7 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { loadRouteStyles } from './styles.js';
 
 const pages = [
-  ['/', '登录', () => import('../views/index/Page.vue')],
+  ['/', '首页', () => import('../views/home/Page.vue')],
+  ['/login', '登录', () => import('../views/index/Page.vue')],
   ['/planner', '行程工作台', () => import('../views/planner/PlannerRoute.vue')],
   ['/admin', '管理后台', () => import('../views/admin/Page.vue')],
   ['/api-console', '接口测试台', () => import('../views/api-console/Page.vue')],
@@ -13,8 +14,8 @@ const pages = [
 ];
 
 const routes = pages.map(([path, title, component]) => ({ path, component, meta: { title } }));
-for (const path of ['/login', '/app']) {
-  routes.push({ path, redirect: to => ({ path: '/', query: to.query, hash: to.hash }) });
+for (const path of ['/app', '/app.html']) {
+  routes.push({ path, redirect: to => ({ path: '/login', query: to.query, hash: to.hash }) });
 }
 // 兼容已保存的 HTML 链接，保留查询参数和工作台锚点。
 for (const [path] of pages) {
@@ -23,8 +24,14 @@ for (const [path] of pages) {
 }
 
 const router = createRouter({ history: createWebHistory(), routes });
+router.beforeEach(to => {
+  if (to.path === '/' && ['mode','next','stay'].some(key => key in to.query)) {
+    return { path: '/login', query: to.query, hash: to.hash }
+  }
+})
 router.beforeResolve(async to => { await loadRouteStyles(to.path); });
 router.afterEach(to => {
-  document.title = to.meta.title ? '旅行助手 · ' + to.meta.title : '旅行助手';
+  const title = to.path === '/login' && to.query.mode === 'register' ? '注册' : to.meta.title;
+  document.title = title ? '旅行助手 · ' + title : '旅行助手';
 });
 export default router;

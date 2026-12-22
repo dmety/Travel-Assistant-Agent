@@ -131,9 +131,9 @@ onUnmounted(() => { clearInterval(poll); });
 </script>
 <template>
 <section class="view" id="viewCollab" :hidden="plannerUi.activeView !== 'collab'" aria-label="协作"><div class="cl-shell">
-  <div class="trips-head"><h1>协作</h1><span class="sub">{{ trip ? trip.title + ' · v' + trip.version + ' · ' + (owner ? '创建者' : '成员') : '选一个行程，开始多人决策' }}</span>
+  <div class="trips-head"><h1>同行协作</h1><span class="sub">{{ trip ? trip.title + ' · v' + trip.version + ' · ' + (owner ? '创建者' : '成员') : '选一个行程，开始多人决策' }}</span>
     <button class="btn btn-outline" @click="showInvites">我的邀请 {{ invitations.length || '' }}</button></div>
-  <div class="cl-bar"><select class="cl-select" v-model="selected" @change="changeTrip"><option v-for="t in trips" :key="t.id" :value="t.id">{{ t.title }} {{ t.archived ? '（已归档）' : '' }} · v{{ t.version }}</option></select>
+  <div class="cl-bar"><select class="cl-select" aria-label="选择同行行程" v-model="selected" :disabled="!trips.length" @change="changeTrip"><option v-if="!trips.length" value="">暂无可选行程</option><option v-for="t in trips" :key="t.id" :value="t.id">{{ t.title }} {{ t.archived ? '（已归档）' : '' }} · v{{ t.version }}</option></select>
     <button class="btn btn-outline" @click="refresh">刷新</button><button v-if="owner" class="btn btn-outline" :disabled="busy" @click="archive">{{ trip.archived ? '取消归档' : '归档' }}</button></div>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
   <p v-if="trip?.archived" class="cl-archived">此行程已归档，内容只读。</p>
@@ -182,7 +182,7 @@ onUnmounted(() => { clearInterval(poll); });
         <h3>可讨论的调整</h3><p v-for="(s,i) in report.suggestions || []" :key="i">{{ s }}</p><h3>模型建议</h3><p>{{ report.advice || '模型未配置或本次调用失败。' }}</p>
         <p v-for="(n,i) in report.notices || []" :key="i">{{ n }}</p><p>{{ (report.sources || []).join('、') }} · v{{ report.version }}</p></div></div>
   </template>
-  <p v-else class="trip-empty">{{ loading ? '正在读取…' : '先选一个行程。' }}</p>
+  <p v-else class="trip-empty">{{ loading ? '正在读取…' : trips.length ? '请选择要一起规划的行程。' : '保存一份旅行计划，或接受同行邀请后，就可以一起安排行程。' }}</p>
   <dialog ref="deadlineDialog"><form @submit.prevent="saveDeadline"><h2>投票截止时间</h2>
     <p>{{ deadlineTarget?.name }}</p><label>本地时间<input type="datetime-local" v-model="deadlineValue"></label>
     <p>留空表示不设截止时间。</p><button class="btn btn-primary" :disabled="busy">保存</button>

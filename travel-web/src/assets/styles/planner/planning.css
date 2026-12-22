@@ -1,5 +1,7 @@
 /* ---------- 规划视图：整幅地图铺满，AI 面板浮在左侧 ---------- */
-.map-stage{position:absolute;inset:0;overflow:hidden;background:var(--paper-2)}
+.map-stage{position:absolute;inset:0;overflow:hidden;background:var(--paper)}
+.map-paper{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--map-line);pointer-events:none}
+.has-bmap .map-paper{display:none}
 .map-svg{position:absolute;inset:0;width:100%;height:100%;z-index:1}
 #bmap{position:absolute;inset:0;z-index:2;display:none}
 .map-stage.has-bmap #bmap{display:block}
@@ -45,7 +47,7 @@
 .map-legend i.pin-pending{background:var(--surface);border:1.6px solid var(--pine);
   border-radius:2px;transform:rotate(45deg) scale(.88)}
 .map-legend i.pin-verified{background:var(--ok);border-radius:2px;transform:rotate(45deg) scale(.88)}
-.map-legend i.route{width:14px;height:0;border-top:2px dashed var(--clay);border-radius:0}
+.map-legend i.route{width:14px;height:0;border-top:2px dashed var(--route-color);border-radius:0}
 .map-legend i.water{width:14px;height:9px;border-radius:3px;
   background:var(--water-fill);border:1px solid var(--water-stroke)}
 /* SVG 示意底图缩放 / 归位控件（百度地图模式下整组隐藏） */
@@ -67,12 +69,9 @@
   color:var(--text-2);cursor:pointer;transition:border-color .15s ease,color .15s ease,filter .15s ease}
 .fab b{margin-left:3px;font-weight:600}
 .fab:hover{border-color:var(--pine);color:var(--pine-text)}
-.fab.clay{background:var(--clay);border-color:var(--clay);color:#fff}
-.fab.clay:hover{filter:brightness(.93);border-color:var(--clay);color:#fff}
-/* 景点图层开关：开启态用松绿填充，与行程点位的纸白编号钉区分开 */
-.fab.on{background:var(--pine);border-color:var(--pine);color:#fff}
-.fab.on:hover{filter:brightness(.94);border-color:var(--pine);color:#fff}
-.fab.on b{color:#fff}
+.fab.clay b{color:var(--clay)}
+.fab.on{background:var(--action-bg);border-color:var(--action-bg);color:var(--action-fg)}
+.fab.on:hover{background:var(--action-bg-hover)}
 .drawer-mask{position:fixed;inset:0;z-index:65;background:rgba(32,36,30,.28);display:none}
 .drawer-mask.open{display:block}
 .drawer{position:fixed;z-index:66;top:0;right:0;bottom:0;width:min(380px,92vw);
@@ -115,8 +114,8 @@
 .ai-id{display:flex;flex-direction:column;min-width:0;line-height:1.3}
 .ai-id b{font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ai-id small{font-size:10px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ai-head .st{margin-left:auto;flex:0 0 auto;font-size:11px;padding:1px 7px;border-radius:var(--r-sm);
-  background:var(--surface);color:var(--text-3);border:1px dashed var(--line-strong)}
+.ai-head .st{margin-left:auto;flex:0 0 auto;font-size:11px;padding:2px 9px;border-radius:var(--r-pill);
+  background:var(--paper);color:var(--text-2)}
 .panel-reset{display:none;align-items:center;gap:3px;margin-left:8px;padding:1px 9px;
   border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--surface);
   color:var(--text-3);font-size:11px;cursor:pointer}
@@ -170,6 +169,7 @@
 .msg-who .ava img{width:100%;height:100%;object-fit:cover;object-position:50% 12%}
 .ai-block{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
   padding:12px;font-size:var(--fs-sm);color:var(--text-2);line-height:1.75}
+#welcome .ai-block{background:var(--paper);border-color:transparent;color:var(--text)}
 .ai-block + .ai-block{margin-top:8px}
 .ai-block p + p{margin-top:8px}
 .ai-block ul{list-style:disc;padding-left:18px;margin-top:6px}
@@ -207,7 +207,7 @@
 .qa .lbl{display:block;font-size:var(--fs-xs);color:var(--text-3);margin-bottom:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{min-height:28px;padding:0 10px;border:1px solid var(--line-strong);
-  border-radius:var(--r-ctl);background:var(--surface);font-size:var(--fs-xs);color:var(--text-2)}
+  border-radius:var(--r-pill);background:var(--surface);font-size:var(--fs-xs);color:var(--text-2)}
 .chip:hover{border-color:var(--pine);color:var(--pine-text);background:var(--pine-soft)}
 .notice{margin-top:8px;padding:8px 10px;border-radius:var(--r-ctl);
   background:var(--surface-2);border:1px solid var(--line);font-size:var(--fs-xs);color:var(--text-3)}
@@ -231,7 +231,7 @@
 .composer .hint{padding:0;margin:0;line-height:1.5}
 .composer input{flex:1;min-width:0;height:38px;padding:0 12px;background:var(--surface);
   border:1px solid var(--field-line);border-radius:var(--r-pill);outline:none;font-size:var(--fs-sm)}
-.composer input:focus{border-color:var(--clay);box-shadow:0 0 0 3px var(--clay-soft)}
+.composer input:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--paper-2)}
 .composer input::placeholder{color:var(--muted-2)}
 .round{width:38px;height:38px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;
   border:1px solid var(--line-strong);background:var(--surface);color:var(--text-2);font-size:16px}
@@ -495,8 +495,8 @@
   font-size:var(--fs-xs); line-height:1.6;
   border-left:3px solid var(--line-strong); background:var(--surface-2); color:var(--text-2);
 }
-.warn.high{border-left-color:var(--err); background:#fef2f2; color:#991b1b;}
-.warn.med{border-left-color:#b45309; background:#fffbeb; color:#92400e;}
+.warn.high{border-left-color:var(--err); background:var(--err-soft); color:var(--err);}
+.warn.med{border-left-color:var(--warn); background:var(--warn-soft); color:var(--warn);}
 /* 设计稿 .check：主结论一行、建议小字一行，不用全角竖线把两句糊成一行 */
 .warn b{display:block; font-weight:600; color:inherit}
 .warn .sug{display:block; margin-top:3px; opacity:.82}

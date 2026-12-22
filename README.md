@@ -17,7 +17,7 @@ mvn -pl travel-server -am package -DskipTests
 java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persistence=json
 ```
 
-保持终端运行，打开 [免登录演示](http://localhost:8080/demo) 或 [登录页](http://localhost:8080/)。如果网页打不开，先查看 [服务状态](http://localhost:8080/api/health)。端口被占用时，在启动命令末尾加上 `--server.port=18080`，访问地址也改用 `18080`。
+保持终端运行，打开 [免登录演示](http://localhost:8080/demo) 、[首页](http://localhost:8080/) 或 [登录页](http://localhost:8080/login)。如果网页打不开，先查看 [服务状态](http://localhost:8080/api/health)。端口被占用时，在启动命令末尾加上 `--server.port=18080`，访问地址也改用 `18080`。
 
 ### 创建第一份行程
 
@@ -40,7 +40,7 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persist
 | 想使用的功能 | 操作 |
 | --- | --- |
 | 智能对话 | 在 `.env` 中填写 `DEEPSEEK_API_KEY` |
-| 高德地图查询 | 填写 `AMAP_API_KEY`，启动脚本会将其映射为 `AMAP_KEY` |
+| 高德地图查询 | 工作台底图需要静态地图权限。填写 `AMAP_API_KEY`，启动脚本会将其映射为 `AMAP_KEY` |
 | 中文攻略 PDF | 用 `TRAVEL_PDF_FONT` 指定服务端可读的中文 TTF 字体 |
 | 控制台 | Windows 双击 [run-client.bat](run-client.bat)，或运行 `.\run-client.bat attractions 杭州`。详见 [CLI 使用文档](docs/CLI使用文档.md) |
 | 移动端 | 参考 [Flutter 客户端说明](travel-mobile/README.md) |

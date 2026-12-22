@@ -1,3 +1,17 @@
+/* 行程摘要和成员列表可收窄，给右侧账号菜单留出空间。 */
+.topbar .avatars,.topbar .trip-meta{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:901px) and (max-width:1150px){
+  .topbar{gap:8px;padding:0 12px}
+  .topbar .vtabs{grid-template-columns:repeat(var(--tab-count),64px)}
+  .topbar .trip-meta,.topbar .top-sep,.topbar .tbtn.keep span{display:none}
+  .top-right{gap:6px}
+}
+@media (max-width:365px){
+  .topbar .brand div,.topbar .avatars{display:none}
+}
+@media (min-width:901px) and (max-width:1180px){
+  .map-pill{left:430px;transform:none;max-width:calc(100% - 640px);flex-wrap:wrap}
+}
 /* ---------- 窄屏：上半地图 + 下半对话 sheet ---------- */
 @media (max-width:900px){
   .topbar{height:52px;padding:0 12px;gap:9px}
@@ -6,7 +20,7 @@
   .vtabs button{padding:0 9px}
   .vtabs button span{display:none}
   /* 移动端：视图切换改为底部 tab 栏，避免顶栏拥挤导致点不到其他视图 */
-  .vtabs{position:fixed;left:0;right:0;bottom:0;z-index:40;flex:1 1 auto;
+  .vtabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;flex:1 1 auto;
     justify-content:space-around;gap:0;padding:7px 2px 8px;box-sizing:border-box;
     background:var(--surface-warm);border:1px solid var(--line);border-radius:0;
     border-left:0;border-right:0;box-shadow:0 -3px 14px rgba(46,42,32,.10);
@@ -24,8 +38,7 @@
      没有固定底部栏，保留滑入动画即可。 */
   .drawer{display:none}
   .drawer.open{display:flex}
-  .vtabs button[aria-selected="true"]{background:var(--pine-soft);color:var(--pine-text);
-    font-weight:600;box-shadow:none}
+  .vtabs::before{--tab-inset:2px;top:7px;bottom:8px;border-radius:12px;background:var(--paper-2);box-shadow:none}
   .workspace{height:calc(100vh - 52px);padding-bottom:0}
   /* 底部 tab 栏高约 58px 且 fixed 在最底，绝对定位的 .view 用 inset:0 会
      盖进这 58px、把对话框输入行压在栏下看不见。这里把视图底边抬到 58px 之上，
@@ -36,10 +49,16 @@
      这就是「点规划以外的都没反应」的根因。加 :not([hidden]) 让它遵守 hidden。 */
   #viewPlan:not([hidden]){display:flex;flex-direction:column}
   .map-stage{position:relative;inset:auto;flex:0 0 38%;min-height:210px}
-  .map-note{right:12px;top:10px}
-  .map-pill{top:10px}
-  .map-legend{left:12px;right:auto;bottom:10px}
-  .fabs{right:12px;bottom:10px}
+  .map-note{right:12px;top:10px;max-width:42%;padding:6px 9px;text-align:right}
+  .map-pill{left:12px;top:10px;transform:none;max-width:calc(58% - 32px);padding:6px 10px;gap:4px}
+  .map-pill b,.map-pill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .map-pill :is(a,button){white-space:nowrap}
+  .map-pill:has(a) span{display:none}
+  .map-legend{left:12px;right:auto;bottom:22px;min-width:0;padding:8px 10px}
+  .map-legend .lg-t{display:none}
+  .map-controls{right:12px;top:auto;bottom:22px;gap:8px}
+  .fabs{right:58px;bottom:22px}
+  .has-bmap .fabs{right:12px}
   .spot-card{left:50%;right:auto;top:auto;transform:translateX(-50%);bottom:52px}
   .ai-panel{position:relative;inset:auto;flex:1;min-height:0;width:auto;
     margin-top:-14px;border-radius:var(--r-lg) var(--r-lg) 0 0;

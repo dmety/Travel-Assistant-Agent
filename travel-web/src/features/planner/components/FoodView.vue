@@ -30,7 +30,7 @@ watch(()=>plannerUi.activeView, v=>{if(v === 'food' && !query.value) query.value
 </script>
 <template>
 <section class="view" id="viewFood" :hidden="plannerUi.activeView !== 'food'" aria-label="美食推荐"><div class="fd-wrap">
-  <div class="trips-head"><h1>美食推荐</h1><span class="sub">由美食 Agent 实时检索</span></div>
+  <div class="trips-head"><h1>当地美食</h1><span class="sub">按城市或景点查找当地风味</span></div>
   <form class="fd-form" @submit.prevent="search"><input class="field" v-model="query" placeholder="城市或景点，例如：武当山 / 杭州" aria-label="目的地">
     <button class="btn btn-primary" :disabled="loading"><svg class="ico"><use href="#i-bowl"/></svg>找吃的</button></form>
   <p class="fd-note" role="status">{{ note }}</p>
