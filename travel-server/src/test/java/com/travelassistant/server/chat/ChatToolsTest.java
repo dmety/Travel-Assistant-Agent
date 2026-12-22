@@ -815,9 +815,9 @@ class ChatToolsTest {
     }
 
     @Test
-    @DisplayName("工具清单：九个工具，名字唯一，参数声明合法")
+    @DisplayName("工具清单：名字唯一，参数声明合法")
     void specsAreWellFormed() {
-        assertThat(ChatTools.SPECS).hasSize(10);
+        assertThat(ChatTools.SPECS).hasSize(11);
         List<String> names =
                 ChatTools.SPECS.stream()
                         .map(spec -> String.valueOf(((Map<?, ?>) spec.get("function")).get("name")))
@@ -825,6 +825,7 @@ class ChatToolsTest {
         assertThat(names)
                 .containsExactlyInAnyOrder(
                         "resolve_place",
+                        "recommend_attractions_by_preference",
                         "search_attractions",
                         "list_attractions",
                         "get_weather",

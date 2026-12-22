@@ -1,6 +1,6 @@
 # 出逃计划 · 旅游助手
 
-和同行的人一起规划旅行。你可以检索全国景点、比较候选方案、安排每天的交通和住宿，再邀请成员共同编辑，检查预算和时间冲突。
+当前版本聚焦武汉旅游规划，其他城市保留已有检索能力。你可以检索景点、比较候选方案、安排每天的交通和住宿，再邀请成员共同编辑，检查预算和时间冲突。
 
 **第一次体验**可以直接用本地文件保存行程，无需 MySQL 或外部 API 密钥。日常运行默认使用 MySQL。
 
@@ -64,9 +64,9 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persist
 服务端和测试代码使用 Spotless 的 Google Java Format（AOSP 风格，4 空格缩进）。条件和循环体使用大括号。前端开发服务默认代理到 `http://127.0.0.1:8080`，可通过 `TRAVEL_WEB_API_URL` 修改。
 
 <details>
-<summary>维护全国景点数据</summary>
+<summary>维护景点数据（当前聚焦武汉）</summary>
 
-编辑前运行 `python -B tools/kb_shards.py --check` 检查一致性。只修改 [按省分片的源数据](data/attractions/)，再运行 `python -B tools/kb_shards.py --sync` 更新主库和运行索引。北京、上海、深圳为重点核验城市，检索范围覆盖全国。
+编辑前运行 `python -B tools/kb_shards.py --check` 检查一致性。只修改 [按省分片的源数据](data/attractions/)，再运行 `python -B tools/kb_shards.py --sync` 更新主库和运行索引。当前只对武汉开展资料补全、语义增强和推荐质量验收。其他城市保留已有检索能力。
 
 详见[知识库维护流程](docs/知识库架构与周更工作流.md)、[当前核验清单](reports/current/)和[来源证据](reports/evidence/)。
 

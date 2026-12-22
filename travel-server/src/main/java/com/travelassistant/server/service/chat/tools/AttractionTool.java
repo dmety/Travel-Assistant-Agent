@@ -68,6 +68,13 @@ public final class AttractionTool {
             return new Outcome(false, "缺少 city 参数。", null);
         }
         int limit = Math.min(Math.max(number(args, "limit", MAX_PLACES), 1), 10);
+        var curated = store.curatedForCity(city);
+        if (curated.isPresent()) {
+            if (curated.get().isEmpty()) {
+                return new Outcome(false, "暂无符合核验要求的自动推荐景点，可按名称查询。", null);
+            }
+            return localPlaces(city, curated.get(), limit, "仅展示通过资料核验的候选。");
+        }
         List<JumdataScenicSpot> current =
                 searchJumdata(city, city, limit).stream()
                         .filter(spot -> !RatingOrder.isNonTourismName(spot.name()))
@@ -124,6 +131,10 @@ public final class AttractionTool {
                     "没查到「" + city + "」的景点。不要编造景点名，如实告诉用户没查到。" + planAttempt.fallbackText(),
                     null);
         }
+        return localPlaces(city, found, limit, planAttempt.fallbackText());
+    }
+
+    private Outcome localPlaces(String city, List<Attraction> found, int limit, String note) {
         // 与灵感卡片同一口径：好评高的放前面，明显非景点的科教条目剔除
         List<Attraction> shown = RatingOrder.ranked(found, limit);
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -153,7 +164,7 @@ public final class AttractionTool {
                         + rows.size()
                         + " 条）：\n"
                         + placeLines(rows)
-                        + planAttempt.fallbackText();
+                        + note;
         return new Outcome(true, cut(summary), new Card("places", null, rows), ticketCodes(rows));
     }
 

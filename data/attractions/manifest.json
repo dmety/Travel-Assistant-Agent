@@ -24,12 +24,12 @@
     "source": "OpenStreetMap Overpass (ODbL) + 高德 Amap Web服务(商业免费额度)",
     "note": "Travel-Assistant-Agent 的中国景点统一知识库；OSM 作开源基底，高德补强等级/评分/开放时间/票价/电话/图片",
     "osm_count": 4073,
-    "count": 15177,
-    "with_level": 1321,
-    "with_rating": 4492,
-    "with_open_time": 4353,
-    "with_ticket": 873,
-    "with_image": 4630,
+    "count": 15221,
+    "with_level": 3156,
+    "with_rating": 12085,
+    "with_open_time": 11443,
+    "with_ticket": 1016,
+    "with_image": 11985,
     "amap_stats": {
       "fetched": 8053,
       "matched": 264,
@@ -38,14 +38,14 @@
     },
     "enriched_at": "2026-11-07T07:50:44Z",
     "ticket_status_counts": {
-      "verified": 192,
-      "unverified": 681,
-      "pending": 6884
+      "verified": 295,
+      "unverified": 721,
+      "pending": 14205
     },
     "open_time_status_counts": {
-      "verified": 150,
-      "unverified": 4203,
-      "pending": 3404
+      "verified": 284,
+      "unverified": 11159,
+      "pending": 3778
     }
   },
   "cityIntroductions": {
@@ -510,7 +510,7 @@
     {
       "file": "湖北省.json",
       "province": "湖北省",
-      "count": 409
+      "count": 453
     },
     {
       "file": "湖南省.json",

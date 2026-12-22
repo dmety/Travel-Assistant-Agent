@@ -36,5 +36,6 @@ $deepseek = if ($env:DEEPSEEK_API_KEY) { 'yes' } else { 'no' }
 Write-Host ("starting on port {0} (amap={1} baidu={2} baiduAgentPlan={3} jumdata={4} deepseek={5} baiduBrowser={6})" -f $port, $amap, $baidu, $baiduAgentPlan, $jumdata, $deepseek, $(if ($env:BAIDU_BROWSER_AK) { 'yes' } else { 'no' }))
 Write-Host ("open http://localhost:{0}/ in your browser" -f $port)
 
+Start-TravelSemantic
 java '-Dfile.encoding=UTF-8' '-Dstdout.encoding=UTF-8' '-Dstderr.encoding=UTF-8' -jar $jar
 exit $LASTEXITCODE

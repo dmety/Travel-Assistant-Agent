@@ -35,8 +35,9 @@ final class InspirationProviderAdapter {
         if (city == null || city.isBlank()) {
             return AgentResult.refused(facts(context), List.of("city"), "灵感推荐需要城市名");
         }
-        List<Attraction> found = store.findByCity(city);
-        if (!found.isEmpty()) {
+        var curated = store.curatedForCity(city);
+        List<Attraction> found = curated.orElseGet(() -> store.findByCity(city));
+        if (curated.isPresent() || !found.isEmpty()) {
             return localInspiration(context, city, found);
         }
         // 知识库没收录：改用地图工具层实时检索（高德主源 + 百度第二源）。

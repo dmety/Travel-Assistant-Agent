@@ -31,3 +31,17 @@ function Get-TravelServerPort([string]$Override) {
     }
     return $port
 }
+
+function Start-TravelSemantic {
+    $dir = Join-Path $env:LOCALAPPDATA 'TravelAssistant\semantic'
+    $exe = Join-Path $dir 'qdrant.exe'
+    if ($env:SEMANTIC_ENABLED -eq 'false' -or !(Test-Path -LiteralPath $exe)) { return }
+    $env:SERVER_ADDRESS = '127.0.0.1'
+    try {
+        if (!(Test-Path "$dir/local.yaml")) { throw 'Missing config' }
+        if (!(Get-Process qdrant -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)) {
+            Start-Process -FilePath $exe -WorkingDirectory $dir -WindowStyle Hidden -UseNewEnvironment -ArgumentList '--config-path local.yaml --disable-telemetry' -ErrorAction Stop
+        }
+        $env:SEMANTIC_ENABLED = 'true'
+    } catch { Write-Warning 'Local semantic service unavailable. Using keyword search.' }
+}

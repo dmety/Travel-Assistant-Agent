@@ -175,6 +175,8 @@ public class ChatAgent {
                     "想聊点什么？说个城市和天数，我来排行程。", List.of(), List.of(), known, "agent", null);
         }
         if (model == null || !model.configured()) {
+            var local = localPreference(text, known);
+            if (local != null) return local;
             return new ChatReply(
                     null,
                     List.of(),
@@ -193,6 +195,26 @@ public class ChatAgent {
 
         return executeAgentLoop(
                 messages, known, activePlace, text, attachedImages, onDelta, context);
+    }
+
+    private ChatReply localPreference(String text, ConversationState state) {
+        if (tools == null
+                || !text.contains("武汉")
+                || text.length() > 128
+                || !text.matches(".*(推荐|哪里|适合|想去|想找).*")
+                || text.matches(".*(行程|路线|天气|预订|美食|酒店|几天|几点开|门票多少钱).*")) return null;
+        String q = text.replaceAll("武汉市?|推荐|哪里|适合|想去|想找|的地方", "");
+        var result =
+                tools.preferences(
+                        "武汉", q, 5, ChatTools.constrained(text), text.contains("免费") ? 0.0 : null);
+        if (result == null || !result.ok()) return null;
+        return new ChatReply(
+                result.summary(),
+                result.card() == null ? List.of() : List.of(result.card()),
+                List.of(),
+                state,
+                "local",
+                "模型不可用，展示本地候选");
     }
 
     private ChatReply executeAgentLoop(
@@ -218,9 +240,13 @@ public class ChatAgent {
             try {
                 turn = requestTurn(messages, attachedImages, streaming);
             } catch (AgentUnavailableException e) {
+                var local = localPreference(text, carried);
+                if (local != null) return local;
                 log.warn("对话 Agent 调用失败：{}", e.getMessage());
                 return new ChatReply(null, cards, trace, carried, "unavailable", e.getMessage());
             } catch (RuntimeException e) {
+                var local = localPreference(text, carried);
+                if (local != null) return local;
                 log.warn("对话 Agent 调用异常：{}", e.getMessage());
                 return new ChatReply(null, cards, trace, carried, "unavailable", "模型调用异常");
             }

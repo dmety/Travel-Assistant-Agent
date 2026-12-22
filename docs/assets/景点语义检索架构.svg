@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1000" viewBox="0 0 1280 1000">
+<style>text{font-family:'Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#17334b;font-size:18px}.h{font-size:23px;font-weight:bold}.sub{fill:#425c72}</style>
+<rect width="1280" height="1000" fill="#f5f8fc"/>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+<path fill="#506980" d="M0 0L8 4L0 8Z"/>
+</marker>
+</defs>
+<text x="40" y="46" class="h">旅行助手   /   景点语义检索技术方案</text>
+<text x="40" y="80" class="sub">蓝框为已有能力　 绿框为计划新增　 橙框为新增校验或降级　｜　箭头表示数据流向</text>
+<text x="40" y="127" class="h">01    离线建库    ·    数据或模型变化时执行</text>
+<rect x="40" y="150" rx="15" width="360" height="126" fill="white" stroke="#3373be" stroke-width="2"/>
+<text x="58" y="184" class="h">运行索引筛选武汉景点</text>
+<text x="58" y="217" class="sub">attractions_index.json</text>
+<text x="58" y="250" class="sub">保留原始 ID、事实及来源</text>
+<rect x="460" y="150" rx="15" width="360" height="126" fill="white" stroke="#07816e" stroke-width="2"/>
+<text x="478" y="184" class="h">Java 离线构建器</text>
+<text x="478" y="217" class="sub">城市归一化，拼接名称、类别、简介</text>
+<text x="478" y="250" class="sub">分词 → ONNX Runtime 运行 BGE</text>
+<rect x="880" y="150" rx="15" width="360" height="126" fill="white" stroke="#07816e" stroke-width="2"/>
+<text x="898" y="184" class="h">Qdrant  向量集合</text>
+<text x="898" y="217" class="sub">512 维向量 + 景点 ID + 城市键</text>
+<text x="898" y="250" class="sub">按版本构建，校验后切换别名</text>
+<path d="M400 213H458" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<path d="M820 213H878" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<text x="40" y="334" class="h">02    在线查询    ·    示例「武汉哪里有湖边步道，适合散步？」</text>
+<rect x="40" y="364" rx="15" width="360" height="126" fill="white" stroke="#3373be" stroke-width="2"/>
+<text x="58" y="398" class="h">对话入口与 DeepSeek</text>
+<text x="58" y="431" class="sub">识别城市与意图，调用 Java 工具</text>
+<text x="58" y="464" class="sub">明确点名仍走原名称查询</text>
+<rect x="460" y="364" rx="15" width="360" height="126" fill="white" stroke="#07816e" stroke-width="2"/>
+<text x="478" y="398" class="h">偏好检索工具</text>
+<text x="478" y="431" class="sub">提取偏好短语「湖边步道、散步」</text>
+<text x="478" y="464" class="sub">并行执行文本匹配与语义查询</text>
+<rect x="880" y="364" rx="15" width="360" height="126" fill="white" stroke="#07816e" stroke-width="2"/>
+<text x="898" y="398" class="h">同一 BGE 模型与分词器</text>
+<text x="898" y="431" class="sub">ONNX Runtime 在 Java 进程推理</text>
+<text x="898" y="464" class="sub">生成查询向量，按城市搜索集合</text>
+<path d="M400 427H458" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<path d="M820 427H878" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1060 364V278" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1240 213H1260V620H1242" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<rect x="40" y="557" rx="15" width="360" height="126" fill="white" stroke="#ad6419" stroke-width="2"/>
+<text x="58" y="591" class="h">按 ID 回查事实</text>
+<text x="58" y="624" class="sub">校验城市、费用、开放时间及来源</text>
+<text x="58" y="657" class="sub">未知条件单列，不推断已满足</text>
+<rect x="460" y="557" rx="15" width="360" height="126" fill="white" stroke="#07816e" stroke-width="2"/>
+<text x="478" y="591" class="h">关键词候选</text>
+<text x="478" y="624" class="sub">名称、类型、简介文本匹配</text>
+<text x="478" y="657" class="sub">同城过滤，生成关键词排名</text>
+<rect x="880" y="557" rx="15" width="360" height="126" fill="white" stroke="#07816e" stroke-width="2"/>
+<text x="898" y="591" class="h">两路排名融合</text>
+<text x="898" y="624" class="sub">接收 Qdrant 返回的近邻 ID</text>
+<text x="898" y="657" class="sub">按 ID 去重，RRF 合并排名</text>
+<path d="M640 490V555" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<path d="M820 620H878" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1060 683V714H220V685" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<text x="544" y="705" class="sub">融合候选 ID</text>
+<rect x="40" y="752" rx="15" width="360" height="126" fill="white" stroke="#3373be" stroke-width="2"/>
+<text x="58" y="786" class="h">DeepSeek 整理推荐</text>
+<text x="58" y="819" class="sub">根据已核实字段说明推荐理由</text>
+<text x="58" y="852" class="sub">展示待确认项，保留用户确认步骤</text>
+<rect x="460" y="752" rx="15" width="360" height="126" fill="white" stroke="#ad6419" stroke-width="2"/>
+<text x="478" y="786" class="h">向量服务不可用</text>
+<text x="478" y="819" class="sub">跳过语义分支，使用关键词结果</text>
+<text x="478" y="852" class="sub">保留全国本地查询能力</text>
+<rect x="880" y="752" rx="15" width="360" height="126" fill="white" stroke="#ad6419" stroke-width="2"/>
+<text x="898" y="786" class="h">DeepSeek 不可用</text>
+<text x="898" y="819" class="sub">由 Java 展示候选与事实字段</text>
+<text x="898" y="852" class="sub">无需模型生成推荐文案</text>
+<path d="M220 683V750" fill="none" stroke="#506980" stroke-width="2" marker-end="url(#a)"/>
+<text x="460" y="743" class="h">03    异常处理    /    两项独立降级策略</text>
+<text x="40" y="940" class="sub">模型分工    BGE-small-zh-v1.5 编码文本，ONNX Runtime 执行模型，Qdrant 查找近邻，DeepSeek 组织回答。</text>
+<text x="40" y="972" class="sub">证据边界    排名只代表相关性。票价、营业状态、无障碍条件等必须回查资料，不能由向量相似度证明。</text>
+</svg>

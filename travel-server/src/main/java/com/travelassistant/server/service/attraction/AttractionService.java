@@ -29,6 +29,10 @@ public class AttractionService {
         this.store = store;
     }
 
+    public Optional<List<Attraction>> curatedForCity(String city) {
+        return store.curatedForCity(city);
+    }
+
     /** 按城市或省份查询。 */
     public AttractionQueryResult byCity(String city, Integer limit) {
         // 景点从只读知识库检索；库不可用时抛异常，避免误报为零条结果。

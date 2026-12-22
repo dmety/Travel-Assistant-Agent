@@ -63,6 +63,7 @@ public class AttractionStore {
 
     /** 全量列表（已按信息丰富度排序）。 */
     private volatile List<Attraction> all = List.of();
+    private volatile Map<String, String> recommendationGrades = Map.of();
 
     /** 小写名称 → 景点，用于精确名命中优先。 */
     private volatile Map<String, List<Attraction>> nameIndex = Map.of();
@@ -123,6 +124,7 @@ public class AttractionStore {
         }
 
         List<Attraction> loaded = new ArrayList<>(array.size());
+        Map<String, String> grades = new LinkedHashMap<>();
         int skipped = 0;
         for (JsonNode node : array) {
             try {
@@ -130,6 +132,9 @@ public class AttractionStore {
                 Attraction cleaned = normalize(raw);
                 if (cleaned != null && cleaned.name() != null && !cleaned.name().isBlank()) {
                     loaded.add(cleaned);
+                    if (cleaned.id() != null && node.hasNonNull("recommendation_grade")) {
+                        grades.put(cleaned.id(), node.path("recommendation_grade").asText());
+                    }
                 } else {
                     skipped++;
                 }
@@ -145,6 +150,7 @@ public class AttractionStore {
 
         loaded.sort(RICHNESS);
         buildIndexes(loaded);
+        recommendationGrades = Map.copyOf(grades);
 
         // 索引内容变了，旧的模糊查询结果不再有效。
         synchronized (fuzzyCache) {
@@ -360,6 +366,7 @@ public class AttractionStore {
     private void disable(String reason) {
         this.status = Status.disabled(reason, kbPath.toString());
         this.all = List.of();
+        this.recommendationGrades = Map.of();
         this.idIndex = Map.of();
         this.cityIndex = Map.of();
         this.nameIndex = Map.of();
@@ -386,6 +393,22 @@ public class AttractionStore {
         }
         List<Attraction> hit = cityIndex.get(city.strip());
         return hit == null ? List.of() : List.copyOf(hit);
+    }
+
+    /** 未分级城市沿用原流程。已分级但没有合格候选时返回空列表，不能绕过筛选。 */
+    public Optional<List<Attraction>> curatedForCity(String city) {
+        if (city == null || !("武汉".equals(city.strip()) || "武汉市".equals(city.strip()))) {
+            return Optional.empty();
+        }
+        List<Attraction> hits = findByCity(city);
+        Map<String, String> grades = recommendationGrades;
+        if (hits.isEmpty() || grades.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                hits.stream()
+                        .filter(a -> a.id() != null && "A".equals(grades.get(a.id())))
+                        .toList());
     }
 
     /**

@@ -79,6 +79,7 @@ if ($LaunchLocal) {
             exit 1
         }
         Write-Host "[*] Starting backend at $BaseUrl"
+        Start-TravelSemantic
         $server = Start-Process -FilePath $java -ArgumentList @('-Dfile.encoding=UTF-8','-jar',$serverJar) `
             -WorkingDirectory $root -WindowStyle Hidden -PassThru
         $timer = [Diagnostics.Stopwatch]::StartNew()

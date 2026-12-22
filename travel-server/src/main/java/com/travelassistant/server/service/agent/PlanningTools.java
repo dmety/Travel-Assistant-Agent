@@ -75,6 +75,12 @@ public class PlanningTools {
     public ToolOutcome<List<Attraction>> searchByCity(
             String city, int limit, java.time.LocalDate travelDate) {
         List<Attraction> combined = new java.util.ArrayList<>();
+        if (attractions != null) {
+            var curated = attractions.curatedForCity(city);
+            if (curated.isPresent()) {
+                return ToolOutcome.ok(rank(curated.get()).stream().limit(limit).toList());
+            }
+        }
         if (jumdata != null && jumdata.configured()) {
             try {
                 String province = provinceScope(city);
@@ -153,6 +159,9 @@ public class PlanningTools {
      * 前缀与知识库条目区分。
      */
     public ToolOutcome<List<Attraction>> searchLive(String place, int limit) {
+        if (attractions != null && attractions.curatedForCity(place).isPresent()) {
+            return ToolOutcome.ok(List.of());
+        }
         try {
             MapTools.ScenicResult result = maps.findScenicSpots(place, limit);
             List<Attraction> converted =

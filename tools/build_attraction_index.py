@@ -87,6 +87,32 @@ def clean_level(level):
     return text
 
 
+def wuhan_grade(item, cleaned):
+    """仅用于自动推荐。缺项不补默认值，点名查询仍使用完整索引。"""
+    state = item.get("recommendation_status")
+    if state in {"not_attraction", "transport_only", "restricted_access"}:
+        return "D"
+    if state or item.get("parent_attraction_id") or item.get("type") == "artwork":
+        return "C"
+    if not all(cleaned.get(k) for k in ("id", "address", "description", "lat", "lon")):
+        return "C"
+    if cleaned["coordinateSystem"] not in {"WGS-84", "GCJ-02"}:
+        return "C"
+    if "坐标定位" in cleaned["address"] or item.get("description_status") == "unverified":
+        return "C"
+
+    def checked(field):
+        return (cleaned[field] and item.get(field + "_status") == "verified"
+                and item.get(field + "_source") and item.get(field + "_checked_at"))
+
+    if (all(checked(k) for k in ("ticket", "open_time", "address"))
+            and item.get("description_source") and item.get("description_checked_at")
+            and not any(word in cleaned["ticket"] + cleaned["open_time"]
+                        for word in ("待核", "待复核", "暂停开放", "未在参观须知中说明"))):
+        return "A"
+    return "B" if any(checked(k) for k in ("address", "ticket", "open_time")) else "C"
+
+
 def normalize(item):
     """单条景点 → 精简、规范化后的 dict。"""
     city = clean_text(item.get("city")) or ""
@@ -114,6 +140,8 @@ def normalize(item):
     # 名称缺失的条目无法被检索，直接丢弃（构建阶段统计）
     if not name:
         return None
+    if city in ("武汉", "武汉市") and province in ("湖北", "湖北省"):
+        out["recommendation_grade"] = wuhan_grade(item, out)
     return out
 
 

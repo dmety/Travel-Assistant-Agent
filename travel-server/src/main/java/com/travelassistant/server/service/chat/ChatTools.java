@@ -11,6 +11,7 @@ import com.travelassistant.server.repository.AttractionStore;
 import com.travelassistant.server.service.agent.orchestration.AgentOrchestrator;
 import com.travelassistant.server.service.agent.vote.JudgeProviderConfiguration;
 import com.travelassistant.server.service.agent.vote.VoteOrchestrator;
+import com.travelassistant.server.service.attraction.WuhanSearch;
 import com.travelassistant.server.service.chat.formatter.ChatResultFormatter;
 import com.travelassistant.server.service.chat.tools.AttractionTool;
 import com.travelassistant.server.service.chat.tools.FoodTool;
@@ -68,6 +69,27 @@ public class ChatTools {
 
     private final PlaceTool placeTool;
     private final AttractionTool attractions;
+
+    @Autowired(required = false)
+    private WuhanSearch wuhan;
+
+    Outcome preferences(String city, String q, int limit, boolean pending, Double maxTicket) {
+        if (wuhan == null) return new Outcome(false, "偏好检索不可用", null);
+        var result = wuhan.search(city, q, limit, pending, maxTicket);
+        return new Outcome(
+                !result.rows().isEmpty(),
+                result.summary(),
+                pending || result.rows().isEmpty()
+                        ? null
+                        : new Card("places", null, result.rows()));
+    }
+
+    static boolean constrained(String text) {
+        return text != null
+                && text.matches(
+                        "(?s).*(免费|门票|预算|元|开放|几点|周[一二三四五六日末]|今天|明天|附近|公里|必须|只要|不要|无障碍|[0-9]+点).*");
+    }
+
     private final WeatherTool weatherTool;
     private final RouteTool routeTool;
     private final FoodTool foodTool;
@@ -170,6 +192,37 @@ public class ChatTools {
                             Map.of("name", str("地名原文，如「武当山」")),
                             List.of("name")),
                     new Definition(
+                            "recommend_attractions_by_preference",
+                            "查武汉偏好",
+                            Context.REQUEST,
+                            (tools, args, raw) ->
+                                    tools.preferences(
+                                            args.path("city").asText(),
+                                            args.path("preferences").asText(),
+                                            args.path("limit").asInt(5),
+                                            constrained(raw)
+                                                    || args.hasNonNull("visitAt")
+                                                    || args.hasNonNull("maxTicketCny"),
+                                            args.path("maxTicketCny").isNumber()
+                                                    ? Double.valueOf(
+                                                            args.path("maxTicketCny").asDouble())
+                                                    : raw != null && raw.contains("免费")
+                                                            ? Double.valueOf(0)
+                                                            : null),
+                            "仅武汉未点名偏好。只据返回证据解释，待确认项不可称满足条件。",
+                            Map.of(
+                                    "city",
+                                    str("城市"),
+                                    "preferences",
+                                    str("只传偏好短语"),
+                                    "limit",
+                                    Map.of("type", "integer"),
+                                    "visitAt",
+                                    str("到访时间"),
+                                    "maxTicketCny",
+                                    Map.of("type", "number")),
+                            List.of("city", "preferences")),
+                    new Definition(
                             "search_attractions",
                             "查点名景点",
                             Context.REQUEST,
@@ -198,8 +251,7 @@ public class ChatTools {
                             Context.REQUEST,
                             (tools, args, userRawRequest) ->
                                     tools.attractions.listAttractions(args, userRawRequest),
-                            "按城市列出景点。仅在用户询问全市推荐（如「有什么好玩的」）时使用，"
-                                    + "不用于已点名的景点或类别；优先查询聚美智数景点 API，未配置或未命中时再走百度 Agent Plan 和现有景点数据。"
+                            "仅用于全市泛推荐，点名或类别用 search_attractions，武汉偏好用偏好工具。"
                                     + "门票、开放时间、等级和来源只按工具结果陈述，缺失时说未返回/未核验。",
                             Map.of(
                                     "city",
