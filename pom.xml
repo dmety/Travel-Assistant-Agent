@@ -10,7 +10,7 @@
     <relativePath/>
   </parent>
   <groupId>com.travelassistant</groupId>
-  <artifactId>travel-assistant</artifactId>
+  <artifactId>Travel-Assistant-Agent</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <modules>
