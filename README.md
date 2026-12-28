@@ -63,6 +63,12 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persist
 - 离线或没有权限时保留本地影片。没有影片时显示「云海日出」（[Mikhail Nilov / Pexels](https://www.pexels.com/video/sun-peeking-through-the-mountain-top-8415207/)）。CI 默认跳过同步，本机可设置 `TRAVEL_FILMS_SYNC=off` 关闭自动同步。
 - 视频库在 `data/home-films/`，独立于项目 Git。若自定义 `TRAVEL_DATA_DIR`，请让前后端使用同一绝对路径。已有非 Git 目录、未提交修改或分支冲突时，工具保留现场。手动整理前请先备份。
 
+### 只看到云海日出，没有轮盘
+
+首页有两段以上影片才显示轮盘。确认拉取的是 `LI` 分支，用受邀账号[接受视频库邀请](https://github.com/LiChengziaaa/Travel-Assistant-Films/invitations)，并确保本机 Git 登录同一账号。项目仓库和视频库的权限相互独立。
+
+开发服务会在两分钟内重试，也可以在项目根目录运行 `node tools/home-films.mjs sync` 立即同步。等待首次下载完成后，打开[本地片单](http://127.0.0.1:8080/api/attractions/home-films)。如果返回 `[]`，检查后端是否从项目根目录启动，前后端是否使用同一个数据目录。
+
 ### 拖入视频自动上传
 
 首次使用请接受视频库写权限邀请。正常启动前端开发或预览服务后，把 MP4 或 MOV 拖进项目根目录的 [视频自动上传](./视频自动上传/) 文件夹。可以一次放多段，服务关闭时放入的文件会在下次启动时处理。单独运行 JAR、构建或 CI 时不会自动上传。

@@ -32,11 +32,14 @@ async function sync() {
   if (!dir || !(await readdir(library)).length) {
     const origin = await git(root, 'config', '--get', 'remote.origin.url').catch(() => '')
     const remote = /^(git@github\.com:|ssh:\/\/git@github\.com\/)/.test(origin) ? ssh : https
+    console.log('[首页视频] 首次下载团队影片，请保持联网。下载完成后首页会自动加载轮盘。')
     const temp = await mkdtemp(join(data, '.films-download-'))
     try {
       await git(temp, 'clone', '--depth=1', '--branch', 'main', remote, 'library')
       // 只在下载完成后向后端展示完整片单。
       await rename(join(temp, 'library'), library)
+      const count = (await readdir(library)).filter(name => name.endsWith('.mp4')).length
+      console.log('[首页视频] 已下载 ' + count + ' 段影片到 ' + library)
     } finally {
       await rm(temp, { recursive:true, force:true })
     }
@@ -62,6 +65,14 @@ async function sync() {
 }
 
 // 开发服务器在后台检查，普通构建等待首次拉取。没有私库权限也能正常构建。
+function syncError(e) {
+  if (e.code === 'ENOENT' && e.path === 'git') return '未找到 Git，请检查开发终端的 PATH'
+  if (!e.code) return e.message
+  // 不打印 Git 原始错误，避免回显凭据或本地账号。
+  return '同步未完成。请检查网络，用受邀账号接受私库邀请，并确认本机 Git 使用同一账号。'
+    + '\nhttps://github.com/LiChengziaaa/Travel-Assistant-Films/invitations\n'
+    + '未读取到团队影片时只播放内置背景，轮盘会隐藏'
+}
 let syncing
 function syncOnce() {
   return syncing ??= sync().finally(() => { syncing = undefined })
@@ -69,7 +80,7 @@ function syncOnce() {
 export function refreshFilms() {
   if (process.env.CI || process.env.TRAVEL_FILMS_SYNC === 'off') return
   return syncOnce().catch(e => {
-    console.warn('[首页视频] ' + (e.code ? '同步未完成，请检查网络、Git 登录和私库权限' : e.message)
+    console.warn('[首页视频] ' + syncError(e)
       + '。继续使用本地影片或内置背景。')
   })
 }
@@ -153,7 +164,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     else if (command === 'sync') await sync()
     else throw Error('请选择 sync 或 upload')
   } catch (e) {
-    console.error('[首页视频] ' + (e.code === 'ENOENT' ? '缺少命令或文件 ' + e.path :
+    console.error('[首页视频] ' + (process.argv[2] === 'sync' ? syncError(e) : e.code === 'ENOENT' ? '缺少命令或文件 ' + e.path :
       e.code ? '操作未完成，请检查 Git 权限、网络、影片格式及远端更新。' : e.message))
     process.exitCode = 1
   }

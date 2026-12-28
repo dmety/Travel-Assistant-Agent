@@ -33,7 +33,11 @@ test('两台开发机同步、投稿、同名保护和本地修改保护', t => 
     return (...args) => run(process.execPath,path,...args)
   }
   const a = machine('a'), b = machine('b')
-  a('sync')
+  const absent = remote + '.unavailable'
+  renameSync(remote,absent)
+  assert.throws(() => a('sync'), /Travel-Assistant-Films\/invitations/)
+  renameSync(absent,remote)
+  assert.match(a('sync').toString(), /已下载/)
   b('sync')
   const library = join(root,'b/data/home-films')
   assert.equal(readFileSync(join(library,'README.md'),'utf8'),'keep')
