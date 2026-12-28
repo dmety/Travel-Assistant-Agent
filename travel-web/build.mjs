@@ -1,3 +1,4 @@
+import { refreshFilms, startFilmDrop } from '../tools/home-films.mjs';
 import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -84,14 +85,22 @@ function copySharedStyles() {
     copyFileSync(resolve(root, 'src/assets/styles', name), resolve(output, name));
   }
 }
+if (args.dev || args.preview) {
+  void refreshFilms();
+  setInterval(refreshFilms, 120000).unref();
+} else {
+  await refreshFilms();
+}
 if (args.dev) {
   const server = await createServer(config);
   await server.listen();
   server.printUrls();
+  startFilmDrop(server.httpServer);
 } else if (args.preview) {
   if (!existsSync(resolve(output, 'index.html'))) throw new Error('请先执行 npm run build');
   const server = await preview(config);
   server.printUrls();
+  startFilmDrop(server.httpServer);
 } else {
   await build(config);
   copySharedStyles();

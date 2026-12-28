@@ -2,7 +2,10 @@ package com.travelassistant.server.repository;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,6 +27,17 @@ final class JdbcRecordTable<T> {
     private final Class<T> type;
     private final String table;
     private final List<String> columns;
+    private static final Map<String, String> LEGACY_COLUMNS =
+            Map.of(
+                    "itinerary_id",
+                    "scope_id",
+                    "candidate_id",
+                    "ref_id",
+                    "voter",
+                    "actor",
+                    "owner",
+                    "actor");
+    private final boolean legacy;
 
     JdbcRecordTable(JdbcTemplate jdbc, ObjectMapper mapper, Class<T> type, String table) {
         if (!TABLES.contains(table)) {
@@ -41,6 +55,42 @@ final class JdbcRecordTable<T> {
                     case "demo_ticket_orders" -> List.of("owner");
                     default -> List.of();
                 };
+        legacy = !columns.isEmpty() && usesLegacyColumns();
+    }
+
+    // 每张关联表初始化时只读列名。旧库继续使用原列，避免在业务请求中迁移数据。
+    private boolean usesLegacyColumns() {
+        return jdbc.query(
+                "SELECT * FROM " + table + " WHERE 1=0",
+                rs -> {
+                    var meta = rs.getMetaData();
+                    var names = new HashSet<String>();
+                    for (int i = 1; i <= meta.getColumnCount(); i++) {
+                        names.add(meta.getColumnName(i).toLowerCase(Locale.ROOT));
+                    }
+                    if (columns.stream().noneMatch(names::contains)
+                            && columns.stream()
+                                    .map(LEGACY_COLUMNS::get)
+                                    .allMatch(names::contains)) {
+                        return true;
+                    }
+                    if (names.containsAll(columns)
+                            && columns.stream()
+                                    .map(LEGACY_COLUMNS::get)
+                                    .noneMatch(names::contains)) {
+                        return false;
+                    }
+                    throw new IllegalStateException("关联列不完整或迁移未完成: " + table);
+                });
+    }
+
+    // 仅映射本表固定的等值条件。参数始终通过 JDBC 绑定，不改写子查询或用户输入。
+    private String mappedPredicate(String predicate) {
+        if (!legacy) return predicate;
+        for (String column : columns) {
+            predicate = predicate.replace(column + " = ?", LEGACY_COLUMNS.get(column) + " = ?");
+        }
+        return predicate;
     }
 
     List<T> all() {
@@ -50,7 +100,7 @@ final class JdbcRecordTable<T> {
     // 只读取 JSON 数据并还原为 Java 对象。条件由 Store 提供，参数通过 ? 绑定。
     List<T> query(String predicate, Object... args) {
         return jdbc.query(
-                "SELECT payload FROM " + table + " WHERE " + predicate,
+                "SELECT payload FROM " + table + " WHERE " + mappedPredicate(predicate),
                 (rs, row) -> decode(rs.getString(1)),
                 args);
     }
@@ -76,7 +126,7 @@ final class JdbcRecordTable<T> {
         values.add(id);
         values.add(encode(value));
         for (String column : columns) {
-            names.add(column);
+            names.add(legacy ? LEGACY_COLUMNS.get(column) : column);
             values.add(
                     switch (column) {
                         case "itinerary_id" -> scope;
@@ -120,7 +170,7 @@ final class JdbcRecordTable<T> {
 
     // 按 Store 提供的条件删除，返回受影响的行数。
     int delete(String predicate, Object... args) {
-        return jdbc.update("DELETE FROM " + table + " WHERE " + predicate, args);
+        return jdbc.update("DELETE FROM " + table + " WHERE " + mappedPredicate(predicate), args);
     }
 
     private String encode(T value) {

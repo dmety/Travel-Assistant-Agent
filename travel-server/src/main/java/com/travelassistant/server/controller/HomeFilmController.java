@@ -1,0 +1,118 @@
+package com.travelassistant.server.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Public playback copies only. Raw footage and download archives stay outside this directory. */
+@RestController
+public class HomeFilmController {
+    private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,99}");
+    private final Path root;
+    private final ObjectMapper mapper;
+
+    public HomeFilmController(
+            @Value("${travel.data-directory:./data}") String data, ObjectMapper mapper) {
+        this.root = Path.of(data, "home-films");
+        this.mapper = mapper;
+    }
+
+    public record Film(String file, String version, boolean poster, boolean thumb, String source) {}
+
+    private boolean exists(String name) {
+        return Files.isRegularFile(root.resolve(name), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private Optional<String> version(String file) {
+        try {
+            var info =
+                    Files.readAttributes(
+                            root.resolve(file),
+                            BasicFileAttributes.class,
+                            LinkOption.NOFOLLOW_LINKS);
+            if (info.isRegularFile() && info.size() > 0) {
+                return Optional.of(info.size() + "-" + info.lastModifiedTime().toMillis());
+            }
+        } catch (IOException ignored) {
+            // The library can change between listing a file and reading its attributes.
+        }
+        return Optional.empty();
+    }
+
+    @GetMapping("/api/attractions/home-films")
+    public ResponseEntity<List<Film>> list() throws IOException {
+        List<Film> films = new ArrayList<>();
+        if (Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            JsonNode credits =
+                    exists("credits.json")
+                            ? mapper.readTree(root.resolve("credits.json").toFile())
+                            : mapper.createObjectNode();
+            try (var files = Files.list(root)) {
+                for (var path : files.sorted().toList()) {
+                    String file = path.getFileName().toString();
+                    if (!file.endsWith(".mp4")) {
+                        continue;
+                    }
+                    String stem = file.substring(0, file.length() - 4);
+                    if (!NAME.matcher(stem).matches()) {
+                        continue;
+                    }
+                    String id = credits.path(file).asText("");
+                    String source = id.matches("m-[0-9]+") ? id : "";
+                    var video = version(file);
+                    if (video.isEmpty()) {
+                        continue;
+                    }
+                    var poster = version(stem + ".jpg");
+                    var thumb = version(stem + ".thumb.jpg");
+                    films.add(
+                            new Film(
+                                    file,
+                                    video.get() + "-" + poster.orElse("") + "-" + thumb.orElse(""),
+                                    poster.isPresent(),
+                                    thumb.isPresent(),
+                                    source));
+                }
+            }
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(films);
+    }
+
+    @GetMapping("/api/attractions/home-film")
+    public ResponseEntity<FileSystemResource> media(@RequestParam String file) {
+        String ext =
+                file.endsWith(".thumb.jpg")
+                        ? ".thumb.jpg"
+                        : file.endsWith(".jpg") ? ".jpg" : ".mp4";
+        if (!file.endsWith(ext) || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            return ResponseEntity.notFound().build();
+        }
+        String stem = file.substring(0, file.length() - ext.length());
+        if (!NAME.matcher(stem).matches() || !exists(stem + ".mp4") || !exists(file)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noCache())
+                .contentType(
+                        ext.equals(".mp4")
+                                ? MediaType.parseMediaType("video/mp4")
+                                : MediaType.IMAGE_JPEG)
+                .body(new FileSystemResource(root.resolve(file)));
+    }
+}

@@ -3,13 +3,14 @@ const tokens = () => import('../assets/styles/tokens.css?inline');
 const components = () => import('../assets/styles/components.css?inline');
 const styles = {
   '/': [() => import('../assets/styles/pages/home.css?inline')],
+  '/explore': [() => import('../assets/styles/pages/home.css?inline')],
   '/login': [() => import('../assets/styles/pages/index.css?inline')],
   '/planner': [() => import('../assets/styles/pages/planner.css?inline')],
   '/admin': [tokens, () => import('../assets/styles/pages/admin.css?inline')],
   '/api-console': [() => import('../assets/styles/pages/api-console.css?inline')],
   '/food': [tokens, components, () => import('../assets/styles/pages/food.css?inline')],
   '/mobile': [tokens, components],
-  '/settings': [tokens, components, () => import('../assets/styles/pages/settings.css?inline')],
+  '/settings': [() => import('../assets/styles/pages/settings.css?inline')],
   '/demo': [tokens]
 };
 

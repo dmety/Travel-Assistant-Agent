@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.travelassistant.server.controller.WishController;
 import com.travelassistant.server.domain.collaboration.ChangeEntry;
 import com.travelassistant.server.domain.decision.Vote;
 import com.travelassistant.server.domain.decision.VoteChoice;
@@ -172,6 +173,49 @@ class MysqlPersistenceTest {
         assertThat(store.findAll()).hasSize(1);
         store.delete(value.id());
         assertThat(store.findById(value.id())).isEmpty();
+    }
+
+    @Test
+    void legacyColumnsSupportOwnerDeletionAndPreserveOtherTrips() {
+        for (String table :
+                List.of("invitations", "comments", "changelog", "candidates", "votes")) {
+            jdbc.execute("ALTER TABLE travel_" + table + " RENAME COLUMN itinerary_id TO scope_id");
+        }
+        jdbc.execute("ALTER TABLE travel_votes RENAME COLUMN candidate_id TO ref_id");
+        jdbc.execute("ALTER TABLE travel_votes RENAME COLUMN voter TO actor");
+        jdbc.execute("ALTER TABLE travel_demo_ticket_orders RENAME COLUMN owner TO actor");
+
+        var trips = config.mysqlItineraries(jdbc, mapper, tx);
+        var accounts = config.mysqlAccounts(jdbc, mapper);
+        var history = config.mysqlCollaboration(jdbc, mapper, tx);
+        var decisions = config.mysqlDecisions(jdbc, mapper, tx);
+        var invitations = config.mysqlInvitations(jdbc, mapper, tx);
+        var writes = new ItineraryWrites(Optional.of(tx));
+        var service =
+                new ItineraryService(
+                        trips,
+                        accounts,
+                        new PersistenceChangeLogRecorder(history),
+                        decisions,
+                        history,
+                        writes);
+        var workflow = new InvitationService(invitations, trips, accounts, service, writes);
+        var trip = Itinerary.create("owner", "旧版行程", null);
+        trips.save(trip);
+        history.addChange(ChangeEntry.of(trip.id(), "owner", "PLAN", "test", 1, Instant.now()));
+        invitations.save(Invitation.create(trip.id(), "owner", "guest", Set.of(Section.DAILY)));
+        decisions.saveVote(Vote.create(trip.id(), "first", "owner", VoteChoice.SUPPORT));
+        decisions.saveVote(Vote.create("other", "second", "owner", VoteChoice.OPPOSE));
+        assertThat(history.findChanges(trip.id(), 10)).hasSize(1);
+        assertThat(invitations.findByItinerary(trip.id())).hasSize(1);
+        assertThat(decisions.findVote("first", "owner")).isPresent();
+        assertThat(config.mysqlOrders(jdbc, mapper).findByOwner("owner")).isEmpty();
+
+        workflow.deleteItinerary(trip.id(), "owner");
+        assertThat(trips.findById(trip.id())).isEmpty();
+        assertThat(history.findChanges(trip.id(), 10)).isEmpty();
+        assertThat(decisions.findVotes(trip.id())).isEmpty();
+        assertThat(decisions.findVotes("other")).hasSize(1);
     }
 
     @Test
@@ -363,6 +407,25 @@ class MysqlPersistenceTest {
                             .isInstanceOf(
                                     com.travelassistant.server.service.itinerary
                                             .VersionConflictException.class);
+                    var history = config.mysqlCollaboration(realJdbc, mapper, transaction);
+                    var decisions = config.mysqlDecisions(realJdbc, mapper, transaction);
+                    var writes = new ItineraryWrites(Optional.of(transaction));
+                    var service =
+                            new ItineraryService(
+                                    trips,
+                                    accounts,
+                                    new PersistenceChangeLogRecorder(history),
+                                    decisions,
+                                    history,
+                                    writes);
+                    var invitations = config.mysqlInvitations(realJdbc, mapper, transaction);
+                    history.addChange(
+                            ChangeEntry.of(trip.id(), name, "PLAN", "test", 1, Instant.now()));
+                    assertThat(history.findChanges(trip.id(), 10)).hasSize(1);
+                    new InvitationService(invitations, trips, accounts, service, writes)
+                            .deleteItinerary(trip.id(), name);
+                    assertThat(trips.findById(trip.id())).isEmpty();
+                    assertThat(history.findChanges(trip.id(), 10)).isEmpty();
                 } finally {
                     trips.delete(trip.id());
                 }
@@ -478,5 +541,20 @@ class MysqlPersistenceTest {
         assertThat(trips.findById(trip.id())).contains(trip);
         assertThat(jdbc.queryForList("SELECT id FROM travel_changelog", String.class))
                 .containsExactly("invalid");
+    }
+
+    @Test
+    void wishesAreIdempotentAndPrivate() {
+        jdbc.execute(
+                "CREATE TABLE travel_wishes(id BIGINT AUTO_INCREMENT PRIMARY KEY, owner VARCHAR(191), city VARCHAR(100), name VARCHAR(255), tag VARCHAR(120), description TEXT, image VARCHAR(512), UNIQUE(owner,city,name))");
+        var wishes = new WishController(jdbc);
+        var place = new WishController.Place("武汉", "黄鹤楼", "历史人文", null, null);
+        wishes.save(() -> "alice", place);
+        wishes.save(() -> "alice", place);
+        assertThat(wishes.list(() -> "bob")).isEmpty();
+        wishes.remove(() -> "bob", "武汉", "黄鹤楼");
+        assertThat(wishes.list(() -> "alice")).containsExactly(place);
+        wishes.remove(() -> "alice", "武汉", "黄鹤楼");
+        assertThat(wishes.list(() -> "alice")).isEmpty();
     }
 }

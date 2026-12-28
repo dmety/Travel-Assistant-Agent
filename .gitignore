@@ -82,7 +82,7 @@ docker-compose*.yaml
 compose*.yml
 compose*.yaml
 
-# Qoder IDE ±¾µØ»º´æ
+# Qoder IDE ï¿½ï¿½ï¿½Ø»ï¿½ï¿½ï¿½
 /.qoder/
 
 # Qdrant local runtime
@@ -91,3 +91,32 @@ compose*.yaml
 /semantic/.qdrant-initialized
 
 /.runtime/
+!/data/spot-guides.json
+# Only these credited Commons originals are bundled for the offline demo.
+!/data/spot-images/
+/data/spot-images/*
+!/data/spot-images/bec2131d5f4d0d4ff40958a09ac69b663b51970620888f18ac14d44356a243f7.jpg
+!/data/spot-images/78675d0ffc5c70a17beb0aa290d09ed70ebad1ac8e53af0560aef58bd039f88b.jpg
+!/data/spot-images/bca37d6a3e4fde4fcd92f5db9a8ba3f6cbc388898a40e3ece470d1f48a01c55c.jpg
+!/data/spot-images/8afd7d2ed61f0a8cffd3b37c96093c3398d64955c4f8ea8a0d0754ad373c60de.jpg
+!/data/spot-images/5d3d7d5097704d8cf4d9351acec67cb4b85bbd48f06d31674bc4707fa85a5f9f.jpg
+!/data/spot-images/a23127c308f8aa7e48ca395814f702ee1c6ff58422bdb29477db18dac1a50684.jpg
+!/data/spot-images/15249226343cce06a6b5bb2b4da5bd27aca5549206e7524a7d2ffc839e206c0e.jpg
+!/data/spot-images/cc7830692992504957311b6380cd30ae38e3cfc1ecd9bb0285c74e169738665b.jpg
+!/data/spot-images/f05dc7a30ec73093c1f36f7c108bfc714188f968c01646000ac3616befcae2ed.jpg
+!/data/spot-images/a2d932be947ce97bb397ca4c9ec9aa0951578d299185e032971462f6e0f06061.jpg
+!/data/spot-images/af2e20c53789e7851cc45f5140737aedc1fb4b52385c7755de6ae7b19a60752e.jpg
+!/data/spot-images/22fd6f2d61a92fb6b3904b5ad654bc2933bf8aa7593901c3514579b966fe5ca7.jpg
+!/data/spot-images/732cabd328866f3e42ac5d30a10a1bca2e7b5c753ec4651354f75d804946a33b.jpg
+!/data/spot-images/9c8ad9a7eb5d48b3947237113125ff8e6ef06b55c4d8cef6765552da3d0e56b4.jpg
+!/data/spot-images/a6c72ad452eb27ebcabdd9aba2a9e74277e8343be586c5eeb47d26008d1c84dd.jpg
+!/data/spot-images/8fe7db3d55afdf18c7b545d4b698dabb35827b7575b83cfe9eae5dbfc93768b3.jpg
+!/data/spot-images/051379c75c332ea15cb8bacc07c4724a44b577bddd124db3e7d5cd7716f9cacd.jpg
+!/data/spot-images/9a5a851756ab18b7db614083feb1aca9f6ed92ba441e5baf2513a7af6ceaf3b7.jpg
+!/data/spot-images/4ec015bf5e0d4c36ea4c0f379d9c8382679135d7842cc7ac1551ece869532bf9.jpg
+!/data/spot-images/dbb04d27d94633f6baddc6b19f5697c67078ba959370893db62a5aa9b1806c43.jpg
+!/data/spot-images/ed25db9590221592db7828148f9671825195ba91602c79b1f20a6e4ef2bbb2b3.jpg
+!/data/spot-images/0e8f46049722fdc96e26b4fd6a79a574c599d88bd32a52d4e4b4de85d7191543.jpg
+
+# Locally licensed homepage footage and posters
+/travel-web/src/assets/discover/mediastorm/

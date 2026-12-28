@@ -1,90 +1,154 @@
 <script setup>
-import { ref, onMounted } from 'vue';
-import { useTheme } from '../../composables/useTheme.js';
-import { http } from '../../services/http.js';
-const { mode, dark, cycle } = useTheme();
-const profile = ref(null);
-const notify = ref(true);
-try { notify.value = localStorage.getItem('travel.notify') !== 'off'; } catch {}
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useTheme } from '../../composables/useTheme.js'
+import { http } from '../../services/http.js'
+import { highlights } from '../../features/planner/discovery.js'
+import HomeBrand from '../home/HomeBrand.vue'
+import PhotoCaption from '../home/PhotoCaption.vue'
+
+const { mode, dark, cycle } = useTheme()
+const themes = { auto:'跟随系统', light:'浅色', dark:'深色' }
+const view = computed(() => highlights.find(p => p.name === (dark.value ? '西湖' : '黄山风景区')))
+const profile = ref(null)
+const state = ref('loading')
+const notify = ref(true)
+const notice = ref('')
+const signingOut = ref(false)
+const badAvatar = ref(false)
+let request
+try { notify.value = localStorage.getItem('travel.notify') !== 'off' } catch {}
+
 function toggleNotify() {
-  notify.value = !notify.value;
-  try { localStorage.setItem('travel.notify', notify.value ? 'on' : 'off'); } catch {}
+  notify.value = !notify.value
+  try {
+    localStorage.setItem('travel.notify', notify.value ? 'on' : 'off')
+    notice.value = ''
+  } catch {
+    notice.value = '浏览器无法保存偏好，刷新后将恢复原设置。'
+  }
 }
-onMounted(async () => {
-  try { const r = await http.get('/api/account/me'); if (r.status === 200) profile.value = r.data; } catch {}
-});
+
+async function refresh() {
+  if (signingOut.value) return
+  request?.abort()
+  request = new AbortController()
+  const { signal } = request
+  if (!profile.value) state.value = 'loading'
+  try {
+    const {status,data} = await http.get('/api/account/me', {signal, timeout:8000})
+    if (signal.aborted) return
+    if (status === 200 && data?.username) {
+      profile.value = data
+      state.value = 'ready'
+      badAvatar.value = false
+    } else if (status === 401) {
+      profile.value = null
+      state.value = 'guest'
+    } else throw new Error()
+  } catch {
+    if (!signal.aborted) state.value = 'error'
+  }
+}
+onMounted(() => {
+  refresh()
+  window.addEventListener('focus', refresh)
+})
+onUnmounted(() => {
+  request?.abort()
+  window.removeEventListener('focus', refresh)
+})
 async function logout() {
-  try { await http.post('/api/logout'); }
-  finally { location.replace('/'); }
+  if (signingOut.value) return
+  signingOut.value = true
+  request?.abort()
+  try {
+    const { status, data } = await http.post('/api/logout', null, { timeout: 10000 })
+    if (status !== 401 && !(status === 200 && data?.loggedOut)) throw new Error()
+    try { sessionStorage.clear() } catch {}
+    location.replace('/')
+  } catch {
+    signingOut.value = false
+    notice.value = '未能退出登录，请检查网络后重试。'
+  }
 }
-function security() { alert('账号安全：登录限流已启用（8 次/分）。完整的密码与登录设备管理即将上线。'); }
-function about() { alert('出逃计划 v1.0 · 旅行助手\n看板娘：游小满'); }
 </script>
+
 <template>
-<div style="display: contents">
-
-<header class="app-topbar">
-  <RouterLink class="back" to="/planner" title="返回工作台" aria-label="返回工作台">‹</RouterLink>
-  <h1>设置</h1>
-  <span class="sub">个人中心</span>
-  <span class="sp"></span>
-  <button class="iconbtn" type="button" id="themeBtn" @click="cycle" title="外观：跟随系统" aria-label="切换外观">
-    <svg class="ico" id="themeIcon"><use :href="dark ? '#i-sun' : '#i-moon'"/></svg>
-  </button>
-</header>
-
-<main class="set">
-  <div class="set-head">
-    <span class="av" id="avatar"><img v-if="profile?.avatarUrl" :src="profile.avatarUrl" :alt="profile.username"><template v-else>{{ profile?.username?.charAt(0).toUpperCase() || '·' }}</template></span>
-    <div>
-      <div class="nm" id="uname">{{ profile?.username || '加载中…' }}</div>
-      <div class="rl" id="urole">{{ profile ? (profile.role || '用户') + ' · 已登录' : '—' }}</div>
-    </div>
-    <span class="sp"></span>
-    <button class="btn btn-outline btn-sm" type="button" id="logoutBtn" @click="logout">注销</button>
+  <div class="settings" :class="{dark}">
+    <aside class="postcard">
+      <Transition name="scene">
+        <img :key="view.image" class="landscape" :src="view.image" :alt="view.name" :style="{objectPosition:dark?'63% 50%':'58% 50%'}">
+      </Transition>
+      <RouterLink to="/" aria-label="出逃计划首页"><HomeBrand/></RouterLink>
+      <PhotoCaption :photo="view"/>
+    </aside>
+    <main>
+      <nav>
+        <RouterLink :to="state==='guest'?'/':'/planner'">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></svg>
+          {{ state==='guest'?'返回首页':'返回工作台' }}
+        </RouterLink>
+        <button id="themeBtn" type="button" @click="cycle" :aria-label="'切换外观，当前'+themes[mode]">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 1 1 0 18Z" fill="currentColor"/></svg>
+        </button>
+      </nav>
+      <section class="preferences">
+        <h1>个人中心</h1>
+        <div class="identity" role="status">
+          <span id="avatar">
+            <img v-if="state==='ready' && profile.avatarUrl && !badAvatar" :src="profile.avatarUrl" alt="" @error="badAvatar=true">
+            <template v-else-if="state==='ready'">{{ profile.username.slice(0,1).toUpperCase() }}</template>
+            <svg v-else class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          </span>
+          <template v-if="state==='ready'">
+            <div class="account"><strong id="uname">{{profile.username}}</strong>
+              <p id="urole">{{profile.role || '旅行者'}} · 已登录</p>
+            </div>
+            <button type="button" id="logoutBtn" :disabled="signingOut" @click="logout">{{signingOut?'退出中…':'退出登录'}}</button>
+          </template>
+          <template v-else-if="state==='guest'">
+            <div class="account"><strong>访客</strong><p>登录后查看收藏和行程</p></div>
+            <RouterLink to="/login?next=/settings">登录 ↗</RouterLink>
+          </template>
+          <template v-else-if="state==='error'">
+            <div class="account">暂时无法读取账号</div><button @click="refresh">重试</button>
+          </template>
+          <p v-else>正在读取账号…</p>
+        </div>
+        <h2>外观</h2>
+        <div id="themeSeg" role="group" aria-label="主题">
+          <button v-for="(label,value) in themes" :key="value" :data-mode="value"
+                  :aria-pressed="mode===value" @click="mode=value">
+            <span class="sample" aria-hidden="true">
+              <svg viewBox="0 0 180 76" preserveAspectRatio="xMidYMid slice">
+                <circle v-if="value!=='dark'" cx="49" cy="29" r="10" fill="#fff6d1"/>
+                <g v-if="value!=='light'" fill="#f6f3db">
+                  <path d="M135 17a10 10 0 1 0 12 13 11 11 0 0 1-12-13Z"/>
+                  <circle cx="115" cy="16" r="1.1"/><circle cx="159" cy="12" r=".85"/><circle cx="104" cy="27" r=".8"/>
+                </g>
+                <path d="M0 35 19 29 50 47 78 37 90 42 120 31 157 50 180 26V76H0" fill="currentColor" opacity=".32"/>
+                <path d="M0 43 25 36 59 54 87 47 109 57 144 43 163 49 180 42V76H0" fill="currentColor" opacity=".58"/>
+                <path d="M0 55 24 51 41 56 75 66 110 60 147 55 180 47V76H0" fill="currentColor"/>
+              </svg>
+            </span>
+            <span class="option">{{label}}<svg v-if="mode===value" class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>
+          </button>
+        </div>
+        <div class="setting">
+          <div><h2>协作动态通知</h2><p>成员投票、采纳和邀请</p></div>
+          <button type="button" id="notifySwitch" role="switch" aria-label="协作动态通知" :aria-checked="notify" @click="toggleNotify"></button>
+        </div>
+        <details id="securityRow">
+          <summary>账号安全</summary>
+          <p>连续登录次数受限，默认每分钟最多尝试 8 次。使用公共设备后，请记得退出登录。</p>
+        </details>
+        <details id="aboutRow">
+          <summary>关于出逃计划</summary>
+          <p>出逃计划 v1.0 · 旅行助手「游小满」</p>
+          <RouterLink to="/explore">浏览实景图鉴 ↗</RouterLink>
+        </details>
+        <p class="footnote" role="status">{{notice || '外观和通知偏好仅保存在当前浏览器。'}}</p>
+      </section>
+    </main>
   </div>
-
-  <div class="set-row">
-    <svg class="ico" aria-hidden="true"><use href="#i-theme"/></svg>
-    <div class="tx"><div class="t">主题</div><div class="d">跟随系统 / 浅色 / 深色</div></div>
-    <div class="theme-seg" id="themeSeg" role="group" aria-label="主题">
-      <button type="button" data-mode="auto" :aria-pressed="mode === 'auto'" @click="mode = 'auto'">系统</button>
-      <button type="button" data-mode="light" :aria-pressed="mode === 'light'" @click="mode = 'light'">浅色</button>
-      <button type="button" data-mode="dark" :aria-pressed="mode === 'dark'" @click="mode = 'dark'">深色</button>
-    </div>
-  </div>
-  <div class="set-row">
-    <svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>
-    <div class="tx"><div class="t">协作动态通知</div><div class="d">成员投票、采纳、邀请时提醒</div></div>
-    <span class="switch" id="notifySwitch" role="switch" :aria-checked="notify" :class="{ on: notify }" @click="toggleNotify" @keydown.enter.prevent="toggleNotify" @keydown.space.prevent="toggleNotify" tabindex="0"></span>
-  </div>
-  <div class="set-row is-btn" id="securityRow" @click="security" @keydown.enter="security" @keydown.space.prevent="security" role="button" tabindex="0">
-    <svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg>
-    <div class="tx"><div class="t">账号安全</div><div class="d">登录限流已启用（8 次/分）</div></div>
-    <span class="sp">›</span>
-  </div>
-  <div class="set-row is-btn" id="aboutRow" @click="about" @keydown.enter="about" @keydown.space.prevent="about" role="button" tabindex="0">
-    <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
-    <div class="tx"><div class="t">关于</div><div class="d">出逃计划 v1.0 · 旅行助手</div></div>
-    <span class="sp">›</span>
-  </div>
-
-  <p class="notice-bar" style="margin-top:16px">本地演示环境 · 设置仅保存在本机浏览器与会话中。</p>
-</main>
-
-<!-- 图标符号（与 index.html / planner.html 同源，保持一致） -->
-<svg id="glyphDefs" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
-<symbol id="i-theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5 A8.5 8.5 0 0 1 12 20.5 Z" fill="currentColor" stroke="none"/></symbol>
-<symbol id="i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5 V20.5 M3.8 9 H20.2 M3.8 15 H20.2"/></symbol>
-<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12 A8.5 8.5 0 1 1 12 3.5 A8.5 8.5 0 0 1 20.5 12 Z"/><circle cx="12" cy="12" r="3.4"/><path d="M12 2 V3.7 M12 20.3 V22 M2 12 H3.7 M20.3 12 H22 M5.4 5.4 L6.6 6.6 M17.4 17.4 L18.6 18.6 M18.6 5.4 L17.4 6.6 M6.6 17.4 L5.4 18.6" opacity=".7"/></symbol>
-<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.8 3.6 A8.7 8.7 0 1 0 20.3 15.4 A6.9 6.9 0 0 1 15.8 3.6 Z"/></symbol>
-<symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17 H18 L16.5 13 V10 a4.5 4.5 0 0 0 -9 0 V13 Z"/><circle cx="12" cy="19.5" r="1.6" fill="currentColor" stroke="none"/></symbol>
-<symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 L19 6 V11 C19 16 16 19.5 12 21 C8 19.5 5 16 5 11 V6 Z"/><path d="M9 11.5 L11 13.5 L15.5 9" opacity=".7"/></symbol>
-<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11 V16"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></symbol>
-</svg>
-
-
-
-
-</div>
 </template>

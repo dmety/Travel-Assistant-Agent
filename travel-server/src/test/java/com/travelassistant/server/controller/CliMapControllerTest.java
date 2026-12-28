@@ -43,6 +43,36 @@ class CliMapControllerTest {
     }
 
     @Test
+    void webBaseUsesExplicitCenterWithoutGeocoding() throws Exception {
+        var out = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(
+                new BufferedImage(800, 400, BufferedImage.TYPE_INT_RGB), "png", out);
+        server.expect(
+                        requestTo(
+                                containsString(
+                                        "location=114.300000,30.590000&zoom=12&size=400*200&scale=2")))
+                .andRespond(withSuccess(out.toByteArray(), MediaType.IMAGE_PNG));
+        assertThat(controller.base(114.3, 30.59, 12, 400, 200).getBody())
+                .isEqualTo(out.toByteArray());
+        verifyNoInteractions(amap);
+        server.verify();
+    }
+
+    @Test
+    void webBaseRejectsBadInputAndProviderErrors() {
+        assertThatThrownBy(() -> controller.base(Double.NaN, 30, 12, 400, 200))
+                .hasMessageContaining("400");
+        assertThatThrownBy(() -> controller.base(114, 30, 12, 1025, 200))
+                .hasMessageContaining("400");
+        server.expect(requestTo(containsString("/staticmap?")))
+                .andRespond(withSuccess("{\"key\":\"test-map-key\"}", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> controller.base(114, 30, 12, 400, 200))
+                .hasMessageContaining("503")
+                .hasMessageNotContaining("test-map-key");
+        server.verify();
+    }
+
+    @Test
     void overviewContainsImageAndExplicitlyIsNotNavigation() throws Exception {
         geocodes();
         server.expect(requestTo(containsString("/staticmap?")))

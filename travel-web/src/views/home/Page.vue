@@ -1,75 +1,159 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-import clip from '../../assets/discover/wild.mp4'
-import poster from '../../assets/discover/wild.jpg'
-import PaperLines from '../../components/PaperLines.vue'
-import AccountMenu from '../../components/AccountMenu.vue'
-import CityDialog from './CityDialog.vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import {fallback, filmFromFile, rememberFilm} from './films.js'
+import { http } from '../../services/http.js'
+import FilmWheel from './FilmWheel.vue'
+import HomeNavigation from './HomeNavigation.vue'
+import { useTheme } from '../../composables/useTheme.js'
+import EscapeTitle from './EscapeTitle.vue'
+import NextStop from './NextStop.vue'
 
+const { dark } = useTheme()
+const scenes = shallowRef([])
+const index = ref(0)
+const scene = computed(() => scenes.value[index.value])
 
-const video = ref(null)
-const muted = ref(true)
-const picker = ref(null)
-function toggleVideo() {
-  const el = video.value
-  if (el.paused) el.play().catch(() => {})
-  else el.pause()
+// Pick a new opening shot on entry, without changing the order of the film wheel.
+function openingIndex(list) {
+  if (list.length < 2) return 0
+  const key = 'travel.home.lastOpening'
+  try {
+    const previous = sessionStorage.getItem(key)
+    const choices = list.filter(film => film.video !== previous)
+    const next = choices[Math.floor(Math.random() * choices.length)]
+    sessionStorage.setItem(key, next.video)
+    return list.indexOf(next)
+  } catch {
+    // Storage can be disabled in private browsing.
+    return Math.floor(Math.random() * list.length)
+  }
+}
+
+let timer
+let lastList
+let refreshing = false
+const libraryRequest = new AbortController()
+async function refreshLibrary() {
+  if (document.hidden || refreshing || libraryRequest.signal.aborted) return
+  refreshing = true
+  try {
+    const {status, data} = await http.get('/api/attractions/home-films', {
+      signal:libraryRequest.signal, timeout:4000
+    })
+    if (status !== 200 || !Array.isArray(data)) throw new Error('素材库暂不可用')
+    const signature = JSON.stringify(data)
+    if (signature === lastList) return
+    const list = data.length ? data.map(filmFromFile) : [fallback]
+    const keep = list.findIndex(item => item.video === scene.value?.video)
+    index.value = keep >= 0 ? keep : openingIndex(list)
+    unavailable.clear()
+    scenes.value = list
+    lastList = signature
+  } catch {
+    if (!scenes.value.length) scenes.value = [fallback]
+  } finally {
+    refreshing = false
+  }
 }
 onMounted(() => {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) video.value.pause()
+  refreshLibrary()
+  timer = setInterval(refreshLibrary, 5000)
+  document.addEventListener('visibilitychange', refreshLibrary)
 })
+onUnmounted(() => {
+  libraryRequest.abort()
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', refreshLibrary)
+})
+
+const video = ref(null)
+const playing = ref(false)
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const autoplay = ref(!reducedMotion.matches && !navigator.connection?.saveData)
+const progress = ref(0)
+const failed = ref(false)
+const clean = ref(false)
+function updateTime(e) {
+  const current = e.target
+  if (current === video.value) progress.value = current.currentTime / current.duration || 0
+}
+const unavailable = new Set()
+function onError(e) {
+  if (e.target !== video.value) return
+  failed.value = true
+  playing.value = false
+  // A removed or unreadable file should not stop the rest of the playlist.
+  unavailable.add(scene.value.video)
+  if (autoplay.value) {
+    advance()
+  }
+}
+
+watch(() => scene.value?.video, () => {
+  rememberFilm(scene.value)
+  playing.value = failed.value = false
+  progress.value = 0
+})
+function advance() {
+  for (let step = 1; step < scenes.value.length; step++) {
+    const next = (index.value + step) % scenes.value.length
+    if (!unavailable.has(scenes.value[next].video)) return selectFilm(next)
+  }
+  if (!failed.value) video.value?.play().catch(() => { autoplay.value = false })
+}
+function selectFilm(next) {
+  index.value = next
+}
+function toggleVideo() {
+  const el = video.value
+  autoplay.value = el.paused
+  if (el.paused) el.play().catch(() => { autoplay.value = false })
+  else el.pause()
+}
 </script>
 <template>
-<div class="page">
-  <div class="bg" aria-hidden="true">
-    <PaperLines />
+<div class="page cinema" :class="{ dark, clean }" @keydown.esc="clean=false">
+  <div v-if="scene" class="panorama" aria-hidden="true">
+    <Transition name="scene" mode="in-out">
+      <video v-if="!failed" :key="scene.video" ref="video" :class="scene.motion" :src="scene.video" :poster="scene.image" :preload="autoplay ? 'auto' : 'none'" :autoplay="autoplay" :loop="scenes.length < 2" playsinline muted
+             @ended="$event.target === video && scenes.length > 1 && advance()"
+             @playing="$event.target === video && (playing = true)" @pause="$event.target === video && (playing = false)"
+             @timeupdate="updateTime" @error="onError"></video>
+      <img v-else-if="scene.image" :key="scene.name" :src="scene.image" alt="" fetchpriority="high">
+    </Transition>
   </div>
-  <header class="nav">
-    <div class="home-brand"><svg viewBox="0 0 64 64" aria-hidden="true">
-<defs>
-    <!-- 纸色宽线：在等高线上刻出山径的槽，让两条线不相撞 -->
-    <path id="home-ridge" d="M14 16 L22 24 L18 33 L30 38 L40 48"/>
-  </defs>
-
-<!-- 印框：圆角方印，右下 45 度斜切 -->
-  <path d="M15 3.5 H49 A11.5 11.5 0 0 1 60.5 15 V40 L40 60.5 H15 A11.5 11.5 0 0 1 3.5 49 V15 A11.5 11.5 0 0 1 15 3.5 Z"
-        fill="var(--paper)" stroke="var(--pine)" stroke-width="3.2" stroke-linejoin="round"/>
-
-  <!-- 三道等高线：由外向内收拢，线宽与透明度递减 -->
-  <g fill="none" stroke="var(--pine)" stroke-linecap="round">
-    <path d="M11 48 C14 32 22 21 31 21 C40 21 48 32 51 48" stroke-width="2.7"/>
-    <path d="M18 48 C20 37 25 30 31 30 C37 30 42 37 44 48" stroke-width="2.2" opacity=".82"/>
-    <path d="M25 48 C26 42 28 38 31 38 C34 38 36 42 37 48" stroke-width="1.8" opacity=".62"/>
-  </g>
-
-  <!-- 切口处的第二道刻线，强调「被切开」而非圆角矩形 -->
-  <path d="M44.5 55.5 L55.5 44.5" fill="none" stroke="var(--pine)" stroke-width="1.3" opacity=".45" stroke-linecap="round"/>
-
-  <!-- 山径：先纸色刻槽，再赤陶细线 -->
-  <use href="#home-ridge" fill="none" stroke="var(--paper)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <use href="#home-ridge" fill="none" stroke="var(--clay)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- 起点：空心小环；终点：实心落点 + 纸色内点，与印框呼应 -->
-  <circle cx="14" cy="16" r="2.5" fill="var(--paper)" stroke="var(--clay)" stroke-width="1.8"/>
-  <circle cx="40" cy="48" r="4.6" fill="var(--clay)"/>
-  <circle cx="40" cy="48" r="1.6" fill="var(--paper)"/>
-    </svg>旅行助手</div>
-    <AccountMenu><RouterLink to="/login">登录</RouterLink></AccountMenu>
-  </header>
+  <HomeNavigation/>
   <main class="hero">
-      <div class="pill" >
-        <video ref="video" :src="clip" :poster="poster" :muted="muted" loop playsinline autoplay preload="auto"></video>
-
-        <button type="button" class="ico l" aria-label="暂停或播放" @click="toggleVideo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 13h15a3 3 0 1 1-3 3"/><path d="M3 17h6"/></svg></button>
-        <button type="button" class="ico r" aria-label="切换静音" @click="muted = !muted" :aria-pressed="muted"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path class="w1" :opacity="muted ? .25 : 1" d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path class="w2" :opacity="muted ? .25 : 1" d="M18 6.8a7.4 7.4 0 0 1 0 10.4"/></svg></button>
-      </div>
-    <h1>下一站，去哪儿？</h1>
-    <footer class="foot">
-    <i class="rule"></i>
-    <button class="btn" @click="picker.open()">探索目的地　→</button>
-    <i class="rule"></i>
-  </footer>
+    <EscapeTitle/>
+    <NextStop/>
+    <RouterLink class="explore" to="/planner" :view-transition="!reducedMotion.matches">
+      探索目的地
+      <svg viewBox="0 0 36 16" aria-hidden="true">
+        <path class="shaft" d="M1 8h33"/>
+        <path class="tip" d="m28 2 6 6-6 6"/>
+      </svg>
+    </RouterLink>
   </main>
-  <CityDialog ref="picker"/>
+  <footer class="scene-controls">
+    <template v-if="scene">
+    <div class="film-bar">
+      <button v-if="!failed" type="button" class="player" :aria-label="playing ? '暂停短片' : '播放短片'" @click="toggleVideo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="playing ? 'M6 4h4v16H6z M14 4h4v16h-4z' : 'M6 4 20 12 6 20z'"/></svg>
+      </button>
+      <div class="film-info" aria-live="polite">
+        {{ scene.name }}
+        <a v-if="scene.credit" :href="scene.url" target="_blank" rel="noopener">
+          <img v-if="scene.logo" :src="scene.logo" alt="影视飓风" width="64" height="19">
+          <template v-else>© {{ scene.credit }}</template>
+        </a>
+        <small v-if="failed">视频暂不可用</small>
+      </div>
+    </div>
+    <FilmWheel v-if="scenes.length > 1" :films="scenes" :index="index" :progress="progress" @select="selectFilm"/>
+    <button class="immersive" type="button" :aria-label="clean ? '退出纯享' : '纯享画面'" :aria-pressed="clean" @click="clean=!clean">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="clean ? 'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6' : 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'"/></svg>
+    </button>
+    </template>
+  </footer>
 </div>
 </template>

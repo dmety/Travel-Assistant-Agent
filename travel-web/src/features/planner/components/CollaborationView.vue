@@ -1,5 +1,5 @@
 <script setup>
-import { plannerUi } from "../../../stores/planner.js";
+import { plannerUi, navigate } from "../../../stores/planner.js";
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { request } from '../../../services/http.js';
 const trips = ref([]), trip = ref(null), selected = ref(''), me = ref(''), pane = ref('votes');
@@ -182,7 +182,11 @@ onUnmounted(() => { clearInterval(poll); });
         <h3>可讨论的调整</h3><p v-for="(s,i) in report.suggestions || []" :key="i">{{ s }}</p><h3>模型建议</h3><p>{{ report.advice || '模型未配置或本次调用失败。' }}</p>
         <p v-for="(n,i) in report.notices || []" :key="i">{{ n }}</p><p>{{ (report.sources || []).join('、') }} · v{{ report.version }}</p></div></div>
   </template>
-  <p v-else class="trip-empty">{{ loading ? '正在读取…' : trips.length ? '请选择要一起规划的行程。' : '保存一份旅行计划，或接受同行邀请后，就可以一起安排行程。' }}</p>
+  <div v-else class="trip-empty" role="status">
+    <svg class="ico tool-symbol" aria-hidden="true"><use href="#i-collab"/></svg>
+    {{loading?'正在读取…':trips.length?'选择一份行程，一起安排。':'保存行程或接受邀请后，就能一起规划。'}}
+    <button v-if="!loading && !trips.length" class="desk-red" @click="plannerUi.board=plannerUi.draft?'draft':'popular';navigate('plan')">{{plannerUi.draft?'查看当前计划':'去规划行程'}} ↗</button>
+  </div>
   <dialog ref="deadlineDialog"><form @submit.prevent="saveDeadline"><h2>投票截止时间</h2>
     <p>{{ deadlineTarget?.name }}</p><label>本地时间<input type="datetime-local" v-model="deadlineValue"></label>
     <p>留空表示不设截止时间。</p><button class="btn btn-primary" :disabled="busy">保存</button>

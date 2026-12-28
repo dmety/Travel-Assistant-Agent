@@ -42,6 +42,7 @@ class GuidePdfControllerTest {
                                 Path.of("C:/Windows/Fonts/arial.ttf"),
                                 Path.of("C:/Windows/Fonts/simhei.ttf"))
                         : List.of(
+                                Path.of("/System/Library/Fonts/Supplemental/Arial.ttf"),
                                 Path.of("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
                                 Path.of(
                                         "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
@@ -76,11 +77,13 @@ class GuidePdfControllerTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "os.name", matches = "Windows.*")
+    @EnabledIfSystemProperty(named = "os.name", matches = "(Windows|Mac).*")
     void chineseLongTextSurvivesWrappingAndPagination() throws Exception {
         String text = "武汉到大同｜门票未知，不按免费计算；交通参考价200元。\n".repeat(100) + "最终待核验事项";
         byte[] bytes =
-                GuidePdfController.render("旅行攻略", text, Path.of("C:/Windows/Fonts/simhei.ttf"));
+                new GuidePdfController("")
+                        .export(new GuidePdfController.Request("旅行攻略", text))
+                        .getBody();
         try (var doc = Loader.loadPDF(bytes)) {
             assertThat(doc.getNumberOfPages()).isGreaterThan(2);
             var extracted = new PDFTextStripper().getText(doc);

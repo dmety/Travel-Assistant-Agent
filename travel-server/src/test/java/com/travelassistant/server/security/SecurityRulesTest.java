@@ -68,6 +68,8 @@ class SecurityRulesTest extends ApiTestBase {
                     "/mobile",
                     "/settings",
                     "/demo",
+                    "/login.html",
+                    "/app.html",
                     "/planner.html",
                     "/admin.html",
                     "/api-console.html",
@@ -87,11 +89,6 @@ class SecurityRulesTest extends ApiTestBase {
             mvc.perform(get(path))
                     .andExpect(status().is3xxRedirection())
                     .andExpect(redirectedUrl("/planner"));
-        }
-        for (String path : new String[] {"/login.html", "/app.html"}) {
-            mvc.perform(get(path))
-                    .andExpect(status().is3xxRedirection())
-                    .andExpect(redirectedUrl("/"));
         }
     }
 
@@ -115,6 +112,8 @@ class SecurityRulesTest extends ApiTestBase {
     void capabilityStatusEndpointsArePublic() throws Exception {
         // 状态接口只返回布尔、统计与能力描述，不含用户数据；未登录时也必须能观察降级原因。
         mvc.perform(get("/api/attractions/status")).andExpect(status().isOk());
+        mvc.perform(get("/api/attractions/albums")).andExpect(status().isOk());
+        mvc.perform(get("/explore")).andExpect(status().isOk());
         mvc.perform(get("/api/location/status")).andExpect(status().isOk());
         mvc.perform(get("/api/agent/status"))
                 .andExpect(status().isOk())

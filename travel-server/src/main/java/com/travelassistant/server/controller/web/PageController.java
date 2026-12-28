@@ -17,6 +17,10 @@ public class PageController {
         "/mobile",
         "/settings",
         "/demo",
+        "/explore",
+        "/explore.html",
+        "/login.html",
+        "/app.html",
         "/planner.html",
         "/admin.html",
         "/api-console.html",
@@ -27,11 +31,6 @@ public class PageController {
     })
     public String appPage() {
         return "forward:/index.html";
-    }
-
-    @GetMapping({"/login.html", "/app.html"})
-    public String legacyLogin() {
-        return "redirect:/";
     }
 
     @GetMapping({"/chat.html", "/ticket-assistant.html"})

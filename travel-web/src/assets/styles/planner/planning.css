@@ -6,9 +6,6 @@
 #bmap{position:absolute;inset:0;z-index:2;display:none}
 .map-stage.has-bmap #bmap{display:block}
 .map-stage.has-bmap .map-svg,.map-stage.has-bmap .pin-layer{display:none}
-/* 隐藏百度地图版权水印（logo + © 文字）。注意：百度地图 API 服务条款要求保留 logo 与版权署名，
-   生产环境直接隐藏存在合规风险；如法务要求，请仅保留最小署名或改用合规样式。 */
-.anchorBL,.BMap_cpyCtrl,.BMap_cpyCtrl a{display:none!important}
 .pin-layer{position:absolute;inset:0;z-index:3;pointer-events:none}
 /* 地图视口：整层一次性 transform，浏览器走合成层，不重排不重绘 */
 .map-viewport{position:absolute;inset:0;z-index:1;transform-origin:0 0;will-change:transform;touch-action:none}

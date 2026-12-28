@@ -4,7 +4,7 @@
 
 **第一次体验**可以直接用本地文件保存行程，无需 MySQL 或外部 API 密钥。日常运行默认使用 MySQL。
 
-[快速开始](#快速开始) · [MySQL 配置](#mysql-配置与升级) · [开发检查](#开发检查) · [文档导航](#文档导航)
+[快速开始](#快速开始) · [首页视频库](#首页视频库) · [MySQL 配置](#mysql-配置与升级) · [开发检查](#开发检查) · [文档导航](#文档导航)
 
 ## 快速开始
 
@@ -17,7 +17,7 @@ mvn -pl travel-server -am package -DskipTests
 java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persistence=json
 ```
 
-保持终端运行，打开 [免登录演示](http://localhost:8080/demo) 或 [登录页](http://localhost:8080/)。如果网页打不开，先查看 [服务状态](http://localhost:8080/api/health)。端口被占用时，在启动命令末尾加上 `--server.port=18080`，访问地址也改用 `18080`。
+保持终端运行，打开 [免登录演示](http://localhost:8080/demo) 、[首页](http://localhost:8080/) 或 [登录页](http://localhost:8080/login)。如果网页打不开，先查看 [服务状态](http://localhost:8080/api/health)。端口被占用时，在启动命令末尾加上 `--server.port=18080`，访问地址也改用 `18080`。
 
 ### 创建第一份行程
 
@@ -40,7 +40,7 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persist
 | 想使用的功能 | 操作 |
 | --- | --- |
 | 智能对话 | 在 `.env` 中填写 `DEEPSEEK_API_KEY` |
-| 高德地图查询 | 填写 `AMAP_API_KEY`，启动脚本会将其映射为 `AMAP_KEY` |
+| 高德地图查询 | 工作台底图需要静态地图权限。填写 `AMAP_API_KEY`，启动脚本会将其映射为 `AMAP_KEY` |
 | 中文攻略 PDF | 用 `TRAVEL_PDF_FONT` 指定服务端可读的中文 TTF 字体 |
 | 控制台 | Windows 双击 [run-client.bat](run-client.bat)，或运行 `.\run-client.bat attractions 杭州`。详见 [CLI 使用文档](docs/CLI使用文档.md) |
 | 移动端 | 参考 [Flutter 客户端说明](travel-mobile/README.md) |
@@ -48,6 +48,31 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persist
 修改配置后重启服务。请勿提交 `.env`、真实密钥或用户数据。部署时按[部署说明](docs/部署说明.md)配置单实例服务。
 
 > 景点资料可能过期。票价未知不代表免费，开放时间未知也不代表全天开放。演示订单不代表真实购票成功。
+
+## 实景图鉴
+
+仓库提供看点索引和 22 张开放许可示例图，覆盖 10 本相册、24 个看点（部分看点共用照片）。图片作者、原始页面和许可见 `data/spot-guides.json` 的 `credit`、`sourceUrl`、`licenseUrl`，也可在景区详情查看。示例照片沿用各自的许可。目录只展示本地已有照片的看点。
+
+完整图库不随 Git 分发。如有本地备份，将 `data/spot-images/` 复制到同名目录后重启后端。也可在安装了 requests 和 Pillow 的 Python 3.10+ 环境运行 `python3 tools/kb/spot_photos.py --restore`，按索引的原始图片链接补图。该操作需要联网，可能下载数 GB 文件，不调用地点搜索。下载前请确认符合各来源的使用条款。失效链接会计入缺图数，可重复运行。完成后重启后端。
+
+## 首页视频库
+
+开发者只需拉取项目的 [LI 分支](https://github.com/dmety/Travel-Assistant-Agent/tree/LI)，按上方快速开始构建。首次使用请接受[团队视频库](https://github.com/LiChengziaaa/Travel-Assistant-Films)邀请，使用自己已登录的 Git 账号。构建和前端开发服务会自动拉取影片，无需另外克隆视频库、配置令牌或复制文件。首批 10 段 4K 播放版下载约 286 MiB。
+
+- 前端开发和预览服务每 2 分钟同步一次。首页每 5 秒读取本地片单，切回页面也会刷新。单独运行的 JAR 读取本地文件，下次构建会更新影片，也可随时在项目根目录运行 `node tools/home-films.mjs sync`。
+- 离线或没有权限时保留本地影片。没有影片时显示「云海日出」（[Mikhail Nilov / Pexels](https://www.pexels.com/video/sun-peeking-through-the-mountain-top-8415207/)）。CI 默认跳过同步，本机可设置 `TRAVEL_FILMS_SYNC=off` 关闭自动同步。
+- 视频库在 `data/home-films/`，独立于项目 Git。若自定义 `TRAVEL_DATA_DIR`，请让前后端使用同一绝对路径。已有非 Git 目录、未提交修改或分支冲突时，工具保留现场。手动整理前请先备份。
+
+### 拖入视频自动上传
+
+首次使用请接受视频库写权限邀请。正常启动前端开发或预览服务后，把 MP4 或 MOV 拖进项目根目录的 [视频自动上传](./视频自动上传/) 文件夹。可以一次放多段，服务关闭时放入的文件会在下次启动时处理。单独运行 JAR、构建或 CI 时不会自动上传。
+
+- 首次上传会优先使用本机可用的 FFmpeg 和 ffprobe。缺少的工具会自动从 [ffmpeg-static 固定版本](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) 下载，校验 SHA-256 后放入当前用户的缓存。无需管理员权限或修改 PATH。macOS 和 Linux 支持 x64 与 ARM64，Windows 使用 x64 版本。首次下载需要能访问 GitHub，失败会保留原片并重试。只观看或同步不会下载工具。
+- 只扫描文件夹第一层。建议按 `11-洱海.mp4` 命名，支持 H.264 和 H.265。文件稳定至少 6 秒后，工具生成静音 H.264 MP4、封面和轮播缩略图。每段播放版须小于 100 MiB。
+- 成功后原片移到本机的 `已上传`。团队私有库仅接收播放版和配图，其他开发机通常在两分钟内同步。运行中站点的访客能播放这些影片。
+- 重名、格式不支持或成片过大时，原片移到 `需处理` 下对应的原因目录。修正后拖回顶层即可。断网或暂时无法上传时保留原片，每两分钟重试。排查时查看前端终端提示。
+
+如需主动替换同名视频，使用 `node tools/home-films.mjs upload --replace "11-洱海.mp4"`。带影视飓风署名的成片可放在投递文件夹外，用 `node tools/home-films.mjs upload --source m-12345 "11-洱海.mp4"` 指定实际素材编号。替换时省略 `--source` 会清除旧署名。账号资料和下载凭据请留在库外。
 
 ## 开发检查
 

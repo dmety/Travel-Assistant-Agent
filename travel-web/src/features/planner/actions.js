@@ -1,6 +1,7 @@
+import { scheduleOrder } from './scheduleOrder.js';
 import { http, request } from '../../services/http.js';
 import { plannerUi as ui, notify, navigate } from '../../stores/planner.js';
-import { cityCandidate, isCity, needsIdeas, shortCity } from './discovery.js';
+import { namedPlace, recommendations, cityCandidate, isCity, needsIdeas, shortCity } from './discovery.js';
 const post=(path,body)=>request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 let state={}, history=[], lastText='', saveKey='', draftState=null, draftPrompt='';
 function remember(role,text) {
@@ -40,7 +41,9 @@ function addReply(reply,cards=[],disclaimers=[]) {
 }
 export async function send(text,extra=null) {
   text=String(text || '').trim(); if (!text || ui.busy) return;
-  lastText=text; ui.query=text; ui.prompt=''; ui.busy=true;
+  const place=!extra && namedPlace(text);
+  if (place) return recommendPlace(place);
+  ui.intake=null; lastText=text; ui.query=text; ui.prompt=''; ui.busy=true;
   const before=ui.draft, previousCity=ui.city, beforeFocus=ui.mapFocus;
   const ideas=!extra && needsIdeas(text);
   if (ideas) { navigate('plan'); ui.board='ideas'; }
@@ -49,7 +52,7 @@ export async function send(text,extra=null) {
   const messageIndex=ui.messages.length;
   // 本地景点库可先展示城市，慢速模型的回复不会阻塞首批卡片。
   if (candidate) isCity(candidate).then(matched=>{
-    if (!matched || ui.messages[messageIndex]?.text!==text || ui.messages.length>messageIndex+2) return;
+    if (ui.draft!==before || !matched || ui.messages[messageIndex]?.text!==text || ui.messages.length>messageIndex+2) return;
     cityMatch=true;
     navigate('plan'); ui.browseCity=candidate; ui.board='city'; ui.chatOpen=false;
   });
@@ -61,22 +64,16 @@ export async function send(text,extra=null) {
     if (agent?.reply) {
       const intake=/^【(?:规划条件待确认|旅行需求收集)】/;
       const s=agent.state;
-      const draftWanted=/(初稿|草案|先出一版|直接规划|帮我规划|生成(?:旅行|行程)?计划)/.test(text)
-        && !/(不|别|暂缓|先问|不要|不用|无需).{0,6}(初稿|草案|出一版|规划|生成|计划)/.test(text);
-      const complete=s?.travelers && s.budget && /[天日]/.test(text) && !/不规划|先别|不要|只问|先不|暂不|别生成/.test(text);
-      if (intake.test(agent.reply) && s?.city && s.days && !extra && text!=='先出初稿'
-          && (draftWanted || complete) && !agent.cards?.some(c=>c.intent==='PLAN_DRAFT')) {
-        state=s; titleFrom(s);
-        const preview=await post('/api/chat',{message:'先出初稿',state:s,
-          history:[...previous,{role:'user',text},{role:'assistant',text:agent.reply.slice(0,240)}].slice(-8)});
-        if (preview?.reply) agent=preview;
+      if (intake.test(agent.reply) && s?.city && !ideas && !/不规划|先别|不要|只问|先不|暂不|别生成/.test(text)
+          && (s.days || /规划|行程|初稿|日游|天游/.test(text)) && !agent.cards?.some(c=>c.intent==='PLAN_DRAFT')) {
+        await buildPlan(planOptions(s)); return;
       }
       if (agent.state) { state=Object.hasOwn(agent.state,'planning') ? {...agent.state} : {...state,...Object.fromEntries(Object.entries(agent.state).filter(([,v])=>v != null && v !== ''))}; titleFrom(state); }
       if (intake.test(agent.reply) && !agent.cards?.some(c=>c.intent==='PLAN_DRAFT')) {
         const summary=agent.reply.split(/还需确认：|关键条件已齐/)[0].replace(intake,'').replace('已知：','').trim()
         const needs={...state,summary,missing:agent.reply.split('还需确认：')[1]?.split('可选补充')[0] || ''}
         const justBrowsing=ideas || (candidate && (cityMatch || candidate===shortCity(state.city)))
-        ui.intake=justBrowsing ? null : needs
+        ui.intake=null
         agent={...agent,reply:justBrowsing?'可以先看看推荐，选好后再告诉我想玩几天。':summary || '再补充一下出行条件，就能开始规划。',cards:[{type:'requirements',data:needs}]}
       }
       addReply(agent.reply,agent.cards || [],agent.disclaimers || []); return;
@@ -99,10 +96,11 @@ export async function send(text,extra=null) {
     const only=candidate && (cityMatch || candidate===shortCity(ui.city));
     const reply=ui.messages.at(-1);
     const places=reply?.cards?.find(c=>c.type==='places')?.data;
-    if (only) {
+    if (ui.draft!==before) {
+      ui.board='draft'; ui.intake=null;
+    } else if (only) {
       ui.browseCity=candidate; ui.board='city';
-    } else if (ui.draft!==before) {
-      ui.board='draft';
+
     } else if (ui.mapFocus!==beforeFocus) {
       ui.board='map';
     } else if (!ideas && ui.city && (previousCity!==ui.city || places?.length)) {
@@ -110,6 +108,61 @@ export async function send(text,extra=null) {
     }
     if (only || ui.draft!==before || ui.mapFocus!==beforeFocus || ideas) { navigate('plan'); ui.chatOpen=false; }
   }
+}
+export function returnDay(start,days) {
+  return start ? new Date(Date.parse(start)+(days-1)*86400000).toISOString().slice(0,10) : '';
+}
+export function planOptions(source=draftState || state) {
+  const p=source.planning || {};
+  const options={city:source.city || source.destination || ui.browseCity || '',days:source.days || p.days || 1,
+    details:{...p.details}};
+  for (const k of ['travelers','budget','currency','preferences','departDate','returnDate'])
+    if ((source[k] ?? p[k]) != null) options[k]=source[k] ?? p[k];
+  return options;
+}
+export function editPlan(source) {
+  ui.intake=planOptions(source);
+  if (!source && ui.board==='guide') ui.intake={city:ui.guide.place.city,days:1,details:{mustVisit:[ui.guide.place.name]}};
+  ui.chatOpen=true;
+}
+async function buildPlan(options) {
+  const {city,days,details={},...rest}=options;
+  const context={...rest,destination:city,days,details};
+  if (context.departDate) context.returnDate=returnDay(context.departDate,days);
+  const env=await post('/api/agent/invoke',{intent:'PLAN_DRAFT',context});
+  const draft=draftFrom(env);
+  if (!draft?.dailySchedules?.some(d=>d.items?.length))
+    throw new Error('暂时没有可安排的景点，请换个目的地或稍后重试。');
+  state={city,days,planning:context};
+  for (const k of ['travelers','budget','currency','preferences']) if (context[k]!=null) state[k]=context[k];
+  titleFrom(state);
+  ui.intake=null; ui.collapsed=false;
+  addReply(city+' '+days+' 日行程已生成。',[{type:'envelope',intent:'PLAN_DRAFT',data:env}]);
+  navigate('plan'); ui.board='draft'; ui.chatOpen=false;
+  const spot=details.mustVisit?.[0];
+  if (spot && !draft.dailySchedules.some(d=>d.items?.some(i=>i.name?.includes(spot) || (i.name && spot.includes(i.name)))))
+    notify(spot+' 未匹配到可安排的景点，已展示周边方案');
+}
+export async function planTrip(options) {
+  if (ui.busy || !options.city) return;
+  ui.busy=true;
+  const text=options.city+' '+options.days+' 日游'+(options.details?.mustVisit?.length?' · '+options.details.mustVisit.join('、'):'');
+  ui.messages.push({role:'user',text}); remember('user',text);
+  ui.query=lastText=text;
+  try { await buildPlan(options); return true; }
+  catch(e) { notify(e.message); ui.messages.push({role:'error',text:e.message}); return false; }
+  finally { ui.busy=false; }
+}
+export async function recommendPlace(place) {
+  const back=ui.board==='guide'?ui.guide.back:ui.board;
+  const fromKb=ui.activeView==='kb' || (ui.board==='guide' && ui.guide.fromKb);
+  ui.guide={place,items:[],loading:true,back,fromKb};
+  const guide=ui.guide; ui.intake=null; ui.chatOpen=false; ui.prompt='';
+  navigate('plan'); ui.board='guide';
+  try { const items=await recommendations(place);
+    guide.items=items;
+  } catch { guide.error=true; }
+  finally { guide.loading=false; }
 }
 export function clearPlanning() {
   if (ui.busy) return;
@@ -145,13 +198,14 @@ export async function applyDates(departDate,returnDate) {
 }
 export function regenerate() {
   if (ui.busy) return;
-  if (draftState) state={...draftState};
+  if (draftState) return planTrip(planOptions());
   return send(draftPrompt || lastText);
 }
 export function collapse(on) { ui.collapsed=on; }
 export function openSave() {
   const r=draftState || state; saveKey=globalThis.crypto?.randomUUID?.() || 'save-' + Date.now() + '-' + Math.random().toString(36).slice(2);
   ui.saveForm={title:(r.city || r.destination || ui.city || '行程') + (r.days ? ' ' + r.days + ' 日游' : ''),depart:r.departDate || r.planning?.departDate || '',returnDate:r.returnDate || r.planning?.returnDate || ''};
+  if (ui.saveForm.depart) ui.saveForm.returnDate=returnDay(ui.saveForm.depart,ui.draft?.dailySchedules?.length || 1);
   ui.saveError=''; ui.saveOpen=true;
 }
 export function closeSave() { ui.saveOpen=false; }
@@ -162,10 +216,14 @@ export async function confirmSave() {
   ui.saving=true; ui.saveError='';
   try {
     const source=draftState || state;
-    const req={destination:source.city || source.destination || ui.draftCity || ui.city,departDate:f.depart,returnDate:f.returnDate};
+    const req={details:source.planning?.details,destination:source.city || source.destination || ui.draftCity || ui.city,departDate:f.depart,returnDate:f.returnDate};
     for (const k of ['days','travelers','budget','currency','preferences']) if (source[k] != null) req[k]=source[k];
     const p=await post('/api/agent/plan/materialize',{title:f.title.trim(),request:req,attractionIds:[]});
-    const t=await post('/api/itineraries',{title:p.title,plan:p.plan,dailySchedules:p.dailySchedules || [],requestKey:saveKey});
+    const dailySchedules=scheduleOrder(ui.draft,p.dailySchedules || []);
+    const plan=ui.draft?.reordered
+      ? {...p.plan,notes:'已手动调整游览顺序，请以每日安排为准。以下是调整前的参考攻略。\n'+(p.plan.notes || '')}
+      : p.plan;
+    const t=await post('/api/itineraries',{title:p.title,plan,dailySchedules,requestKey:saveKey});
     ui.savedId=t.id; ui.canExport=true; ui.canPdf=true; ui.showActions=false; ui.draftStatus='已保存';
     ui.title=p.title; ui.meta='已写入行程，可导出或在票务里用'; ui.saveOpen=false; notify('行程已保存');
   } catch(e) { ui.saveError=e.message; } finally { ui.saving=false; }
@@ -179,7 +237,7 @@ export async function exportText(id=ui.savedId) {
   catch(e) { notify('导出失败：' + e.message); }
 }
 export async function exportPdf(id,title) {
-  const draftText=!id && (ui.draft?.guideText || ui.draft?.advice);
+  const draftText=!id && !ui.draft?.reordered && (ui.draft?.guideText || ui.draft?.advice);
   const target=id || ui.savedId; if (!target && !draftText) return;
   try {
     const text=draftText || await request('/api/itineraries/' + encodeURIComponent(target) + '/export');

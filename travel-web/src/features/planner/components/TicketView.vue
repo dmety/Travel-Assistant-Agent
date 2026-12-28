@@ -61,7 +61,10 @@ async function loadAdvice() {
 watch(selected, loadAdvice);
 function refreshFromLegacy() { scope.value=plannerUi.ticketScope; return refresh(); }
 watch(()=>[plannerUi.activeView,plannerUi.ticketScope], ([view])=>{if(view === 'ticket') refreshFromLegacy();}, {immediate:true});
-function go(view) { navigate(view); }
+function go(view) {
+  if (view==='plan') plannerUi.board=plannerUi.draft?'draft':'popular'
+  navigate(view)
+}
 async function ask() {
   if (!site.value || asking.value) return;
   asking.value = true; notice.value = '';
@@ -97,8 +100,9 @@ function priceText(value) { return value == null ? '未知' : typeof value === '
   <div class="trips-head"><h1>票务查询</h1><span class="sub">查看行程中的景点门票与预约信息</span></div>
   <div class="tk">
     <div v-if="loading || error || !site" class="trip-empty" aria-live="polite">
+      <svg class="ico tool-symbol" aria-hidden="true"><use href="#i-ticket"/></svg>
       <b>{{ loading ? '正在读取行程' : error ? '行程读取失败' : spots.length ? '票价尚未核验' : '还没有行程景点' }}</b>
-      <p>{{ error || (loading ? '正在获取行程与票务数据…' : '仅展示已核验票价，可自行查询官方购票信息。') }}</p>
+      <p>{{ error || (loading ? '正在获取行程与票务数据…' : spots.length ? '购票前请查看景区公告。' : '保存行程后，在这里查看景点门票与预约信息。') }}</p>
       <div v-if="!loading && !error" class="tk-spot-links">
         <div v-for="s in spots" :key="s" class="tk-spot-row"><span>{{ s }}</span>
           <a class="btn btn-outline btn-sm" :href="'https://www.baidu.com/s?wd=' + encodeURIComponent(s + ' 门票 购票')" target="_blank" rel="noopener noreferrer">找购票入口</a>
@@ -106,7 +110,7 @@ function priceText(value) { return value == null ? '未知' : typeof value === '
         </div>
       </div>
       <button v-if="error" class="btn btn-outline" @click="refreshFromLegacy">重新加载</button>
-      <button v-if="!loading" class="btn btn-outline" @click="go('plan')">去规划行程</button>
+      <button v-if="!loading" class="desk-red" @click="go('plan')">{{plannerUi.draft?'查看当前计划':'去规划行程'}} ↗</button>
     </div>
     <template v-else>
       <div class="tk-head"><div><h2>{{ site.name }} · 购票辅助</h2><div class="sub">来自行程：{{ entry.trip }} · {{ advice?.city }} {{ advice?.queriedAt }}</div></div>
