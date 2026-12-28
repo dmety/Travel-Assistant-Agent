@@ -19,10 +19,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class GuidePdfController {
     private final String fontPath;
 
-    public GuidePdfController(
-            @Value("${travel.pdf.font:${TRAVEL_PDF_FONT:C:/Windows/Fonts/simhei.ttf}}")
-                    String fontPath) {
-        this.fontPath = fontPath;
+    public GuidePdfController(@Value("${travel.pdf.font:${TRAVEL_PDF_FONT:}}") String fontPath) {
+        this.fontPath = fontPath.isBlank() ? defaultFont() : fontPath;
+    }
+
+    static String defaultFont() {
+        return System.getProperty("os.name").startsWith("Mac")
+                ? "/System/Library/Fonts/Supplemental/Arial Unicode.ttf"
+                : "C:/Windows/Fonts/simhei.ttf";
     }
 
     private static final int LINES_PER_PAGE = 42;

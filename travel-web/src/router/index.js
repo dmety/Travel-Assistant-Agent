@@ -3,6 +3,7 @@ import { loadRouteStyles } from './styles.js';
 
 const pages = [
   ['/', '首页', () => import('../views/home/Page.vue')],
+  ['/explore', '实景图鉴', () => import('../views/home/Atlas.vue')],
   ['/login', '登录', () => import('../views/index/Page.vue')],
   ['/planner', '行程工作台', () => import('../views/planner/PlannerRoute.vue')],
   ['/admin', '管理后台', () => import('../views/admin/Page.vue')],
@@ -32,6 +33,6 @@ router.beforeEach(to => {
 router.beforeResolve(async to => { await loadRouteStyles(to.path); });
 router.afterEach(to => {
   const title = to.path === '/login' && to.query.mode === 'register' ? '注册' : to.meta.title;
-  document.title = title ? '旅行助手 · ' + title : '旅行助手';
+  document.title = title ? '出逃计划 · ' + title : '出逃计划';
 });
 export default router;

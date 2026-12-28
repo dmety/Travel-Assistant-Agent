@@ -78,8 +78,8 @@ onUnmounted(() => {
   <div v-if="name" ref="root" class="account-menu" @keydown.esc="escape">
     <button ref="trigger" type="button" class="avatar-trigger" :aria-expanded="open"
             :aria-label="name + ' 的账号菜单'" @click="open = !open">
-      <span>{{ name.slice(0, 1).toUpperCase() }}</span>
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <slot name="avatar"><span>{{ name.slice(0, 1).toUpperCase() }}</span></slot>
+      <svg class="account-chevron" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
         <path d="m4 6 4 4 4-4" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
     </button>
@@ -87,6 +87,7 @@ onUnmounted(() => {
       <div v-if="open" class="account-options">
         <strong>{{ name }}</strong>
         <RouterLink v-if="username === undefined" to="/planner">行程工作台</RouterLink>
+        <RouterLink to="/settings">个人中心</RouterLink>
         <button type="button" :disabled="pending" @click="logout">
           {{ pending ? '正在退出…' : '退出登录' }}
         </button>
@@ -107,8 +108,8 @@ onUnmounted(() => {
   display: grid; place-items: center; width: 34px; height: 34px;
   border-radius: 50%; font: 600 16px system-ui; background: var(--ink, #222); color: var(--paper, white);
 }
-.avatar-trigger svg { width: 14px; height: 14px; transition: transform .25s; }
-.avatar-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.avatar-trigger .account-chevron { width: 14px; height: 14px; transition: transform .25s; }
+.avatar-trigger[aria-expanded="true"] .account-chevron { transform: rotate(180deg); }
 .account-options {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; width: 180px;
   padding: 7px; border-radius: 16px; background: var(--surface, white);

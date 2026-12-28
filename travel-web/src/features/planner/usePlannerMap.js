@@ -11,8 +11,19 @@ export function usePlannerMap() {
   const amap=ref(null);
   const scale=ref(1), x=ref(0), y=ref(0), dragging=ref(false);
   const points=computed(()=>numberedDays(ui.draft,ui.mapFocus.day).flatMap(d=>d.items));
-  const anchors=[[33,74],[42,62],[50,54],[58,46],[65,38],[72,30],[48,68],[56,60],[64,52],[71,44],[78,36],[82,27]];
-  const pins=computed(()=>points.value.map((p,i)=>({...p,x:anchors[i%anchors.length][0],y:anchors[i%anchors.length][1]})));
+  // 示意图按游览顺序折返排布，不使用虚构的地理坐标。
+  const pins=computed(()=>{
+    const total=points.value.length
+    const cols=Math.max(1,Math.ceil(Math.sqrt(total*1.6)))
+    const rows=Math.ceil(total/cols)
+    return points.value.map((p,i)=>{
+      const row=Math.floor(i/cols)
+      const col=row%2 ? cols-1-i%cols : i%cols
+      const x=total===1 ? 49 : 18+56*col/(cols-1)
+      const y=rows===1 ? 52-12*Math.sin(Math.PI*i/Math.max(1,total-1)) : 28+41*row/(rows-1)
+      return {...p,x,y}
+    })
+  })
   const transform=computed(()=>({transform:'translate3d(' + x.value + 'px,' + y.value + 'px,0) scale(' + scale.value + ')'}));
   let pointer=null, stage=null, markers=[], scenicMarkers=[], timer=0, resizeObserver=null, sequence=0, disposed=false, script=null;
   function clamp() {
@@ -56,12 +67,18 @@ export function usePlannerMap() {
     await Promise.all(points.value.map((p,i)=>new Promise(resolve=>{
       let done=false; const finish=()=>{if(!done){done=true;resolve();}};
       const timeout=setTimeout(finish,6000);
-      try { geo.getPoint(p.name,pt=>{clearTimeout(timeout); if (!done && pt && n===sequence) { addMarker(pt.lng,pt.lat,p,i); coords[i]=pt; } finish(); },ui.city || '中国'); }
+      try { geo.getPoint(p.name,pt=>{clearTimeout(timeout); if (!done && pt && n===sequence) { addMarker(pt.lng,pt.lat,p,i); coords[i]=pt; } finish(); },p.city || ui.draftCity || ui.city || '中国'); }
       catch { clearTimeout(timeout); finish(); }
     })));
     if (n!==sequence || !map.value) return;
     const valid=coords.filter(Boolean);
-    if (valid.length>1) { const line=new B.Polyline(valid,{strokeColor:'#454543',strokeWeight:3,strokeOpacity:.8}); map.value.addOverlay(line); markers.push(line); }
+    // 日期切换或中间站未定位时断开，避免跨天或跨越缺失点连线。
+    coords.forEach((pt,i)=>{
+      if (!pt || !coords[i-1] || points.value[i-1].day!==points.value[i].day) return
+      const line=new B.Polyline([coords[i-1],pt],{strokeColor:'#28536a',strokeWeight:3,strokeOpacity:.85})
+      map.value.addOverlay(line)
+      markers.push(line)
+    })
     if (valid.length) try { map.value.setViewport(valid,{margins:[70,70,70,70]}); } catch {}
   }
   let scenicSeq=0;

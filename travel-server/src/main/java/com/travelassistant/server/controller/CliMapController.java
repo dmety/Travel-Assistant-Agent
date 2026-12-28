@@ -60,32 +60,52 @@ public class CliMapController {
 
     public record Point(String name, double lon, double lat) {}
 
-  /** 网页只请求底图，不随每次平移重复地理编码、路线规划。 */
-  @GetMapping("/api/map/base")
-  public ResponseEntity<byte[]> base(@RequestParam double lon, @RequestParam double lat,
-      @RequestParam int zoom, @RequestParam int width, @RequestParam int height) {
-    if (!Double.isFinite(lon) || !Double.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 85
-        || zoom < 3 || zoom > 16 || width < 64 || width > 1024 || height < 64 || height > 1024) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "地图中心、级别或尺寸无效");
-    }
-    if (key == null || key.isBlank()) throw unavailable("未配置高德地图");
-    String url = String.format(Locale.ROOT,
-        "https://restapi.amap.com/v3/staticmap?location=%.6f,%.6f&zoom=%d&size=%d*%d&scale=2&key=%s",
-        lon, lat, zoom, width, height, enc(key));
-    try {
-      byte[] png = http.getForObject(URI.create(url), byte[].class);
-      if (png != null && png.length >= 24 && png.length <= 8_000_000) {
-        var header = java.nio.ByteBuffer.wrap(png);
-        if (header.getLong() == 0x89504e470d0a1a0aL && header.getInt(16) == width * 2
-            && header.getInt(20) == height * 2) {
-          return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(png);
+    /** 网页只请求底图，不随每次平移重复地理编码、路线规划。 */
+    @GetMapping("/api/map/base")
+    public ResponseEntity<byte[]> base(
+            @RequestParam double lon,
+            @RequestParam double lat,
+            @RequestParam int zoom,
+            @RequestParam int width,
+            @RequestParam int height) {
+        if (!Double.isFinite(lon)
+                || !Double.isFinite(lat)
+                || Math.abs(lon) > 180
+                || Math.abs(lat) > 85
+                || zoom < 3
+                || zoom > 16
+                || width < 64
+                || width > 1024
+                || height < 64
+                || height > 1024) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "地图中心、级别或尺寸无效");
         }
-      }
-    } catch (org.springframework.web.client.RestClientException ignored) {
-      // 上游异常消息可能包含带 key 的完整 URL。
+        if (key == null || key.isBlank()) throw unavailable("未配置高德地图");
+        String url =
+                String.format(
+                        Locale.ROOT,
+                        "https://restapi.amap.com/v3/staticmap?location=%.6f,%.6f&zoom=%d&size=%d*%d&scale=2&key=%s",
+                        lon,
+                        lat,
+                        zoom,
+                        width,
+                        height,
+                        enc(key));
+        try {
+            byte[] png = http.getForObject(URI.create(url), byte[].class);
+            if (png != null && png.length >= 24 && png.length <= 8_000_000) {
+                var header = java.nio.ByteBuffer.wrap(png);
+                if (header.getLong() == 0x89504e470d0a1a0aL
+                        && header.getInt(16) == width * 2
+                        && header.getInt(20) == height * 2) {
+                    return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(png);
+                }
+            }
+        } catch (org.springframework.web.client.RestClientException ignored) {
+            // 上游异常消息可能包含带 key 的完整 URL。
+        }
+        throw unavailable("高德底图暂不可用，请稍后重试");
     }
-    throw unavailable("高德底图暂不可用，请稍后重试");
-  }
 
     @PostMapping("/api/location/cli-map")
     public Map<String, Object> render(@RequestBody Request request) {

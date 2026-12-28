@@ -166,6 +166,8 @@ public class SecurityConfiguration {
             "/mobile",
             "/settings",
             "/demo",
+            "/explore",
+            "/explore.html",
             "/planner.html",
             "/planner",
             "/demo.html",

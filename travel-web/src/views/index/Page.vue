@@ -1,20 +1,38 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, onMounted, onUnmounted } from 'vue';
 import AccountMenu from '../../components/AccountMenu.vue';
 import { useRoute, useRouter } from 'vue-router';
-import PaperLines from '../../components/PaperLines.vue';
-import poster from '../../assets/discover/wild.jpg';
+import EscapeTitle from '../home/EscapeTitle.vue';
+import { currentFilm, fallback, filmFromFile } from '../home/films.js';
 import { useTheme } from '../../composables/useTheme.js';
 import { http } from '../../services/http.js';
 
 const { mode, cycle, dark } = useTheme();
+const film = ref(currentFilm())
+const video = ref()
+const playing = ref(false)
+const autoplay = !matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData
+const controller = new AbortController()
+onMounted(async () => {
+  if (film.value) return
+  try {
+    const { data } = await http.get('/api/attractions/home-films', { signal:controller.signal, timeout:3500 })
+    if (Array.isArray(data) && data.length) film.value = filmFromFile(data[Math.floor(Math.random()*data.length)])
+  } catch { /* 素材库离线时使用内置风景 */ }
+  film.value ??= fallback
+})
+onUnmounted(() => controller.abort())
+function toggleFilm() {
+  if (playing.value) video.value.pause()
+  else video.value.play().catch(() => { playing.value=false })
+}
 const themes = { auto: '跟随系统', light: '浅色', dark: '深色' };
 const route = useRoute();
 const router = useRouter();
 const tab = computed(() => route.query.mode === 'register' ? 'register' : 'login');
 const tabs = [
-  { key: 'login', id: 'tabLogin', prefix: 'l', label: '登录', heading: ['欢迎', '回来'] },
-  { key: 'register', id: 'tabRegister', prefix: 'r', label: '注册', heading: ['初次', '见面'] }
+  { key: 'login', id: 'tabLogin', prefix: 'l', label: '登录', heading: '欢迎回来' },
+  { key: 'register', id: 'tabRegister', prefix: 'r', label: '注册', heading: '初次见面' }
 ];
 const fields = reactive({
   login: { username: '', password: '' },
@@ -86,7 +104,22 @@ function continueTrip() {
 
 <template>
   <div class="account" :class="{ dark, registering: tab === 'register' }">
-    <PaperLines class="paper-lines" aria-hidden="true" />
+    <aside class="landscape">
+      <video v-if="film" ref="video" :src="film.video" :poster="film.image" muted loop playsinline
+        :autoplay="autoplay" :preload="autoplay?'auto':'none'" @playing="playing=true" @pause="playing=false"
+        @error="film.video!==fallback.video && (film=fallback)" />
+      <EscapeTitle />
+      <div v-if="film" class="shot">
+        <button type="button" :aria-label="playing?'暂停背景视频':'播放背景视频'" @click="toggleFilm">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" :d="playing?'M6 4h4v16H6zM14 4h4v16h-4z':'M6 3v18l15-9z'"/></svg>
+        </button>
+        {{film.name}}
+        <a v-if="film.credit" :href="film.url" target="_blank" rel="noopener noreferrer">
+          <img v-if="film.logo" :src="film.logo" :alt="film.credit" width="64" height="19">
+          <template v-else>{{film.credit}}</template>
+        </a>
+      </div>
+    </aside>
     <header>
       <RouterLink to="/" class="back">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
@@ -104,16 +137,10 @@ function continueTrip() {
     </header>
 
     <main>
-      <h1>
-        <template v-for="side in [0, 1]" :key="side">
-          <span class="words">
-            <span v-for="item in tabs" :key="item.key" :aria-hidden="tab !== item.key">{{ item.heading[side] }}</span>
-          </span>
-          <span v-if="side === 0" class="landscape"><img :src="poster" alt=""></span>
-        </template>
-      </h1>
-
       <div class="auth">
+        <h1 class="words">
+          <span v-for="item in tabs" :key="item.key" :aria-hidden="tab !== item.key">{{ item.heading }}</span>
+        </h1>
         <div class="tabs" role="tablist" aria-label="登录或注册"
              @keydown.left.prevent="!busy && switchTab(tab === 'login' ? 'register' : 'login', true)"
              @keydown.right.prevent="!busy && switchTab(tab === 'login' ? 'register' : 'login', true)">
@@ -144,7 +171,7 @@ function continueTrip() {
                 </svg>
               </button>
             </div>
-            <button class="submit" type="submit" :disabled="busy">
+            <button class="submit" :aria-busy="busy" type="submit" :disabled="busy">
               {{ busy ? '请稍候…' : item.key === 'login' ? '登录' : '注册并登录' }}
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </button>

@@ -95,7 +95,7 @@ watch(() => props.id, () => { snapshot.value = null; dayIndex.value = 0; reload(
 </script>
 <template>
 <div id="tripWorkstation">
-  <p v-if="error" role="alert">{{ error }} <button @click="reload">重试读取</button></p>
+  <p v-if="error" role="alert">{{ error }} <button @click="reload">重试读取</button> <button @click="back">返回行程列表</button></p>
   <div v-if="!trip && !error" class="trip-empty">正在读取行程…</div>
   <div v-if="trip" class="it">
     <div class="it-top"><span class="seal"><svg viewBox="0 0 64 64"><use href="#mark-full"/></svg></span>

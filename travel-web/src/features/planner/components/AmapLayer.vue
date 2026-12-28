@@ -327,12 +327,12 @@ onBeforeUnmount(() => {
 .map-image{position:absolute;left:50%;top:50%;will-change:transform;overflow:hidden}
 .map-image img,.map-image svg{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
 .map-image img{filter:saturate(.72)}
-.map-image path{fill:none;stroke:#262626;stroke-width:3;stroke-dasharray:7 6}
+.map-image path{fill:none;stroke:#28536a;stroke-width:3;stroke-dasharray:7 6}
 .place,.stop,.retry,.updating{position:absolute;transform:translate(-50%,-50%);background:#fff;color:#202020;border-radius:20px;
   padding:4px 10px;font-size:12px;white-space:nowrap;box-shadow:0 2px 9px #0002;border:1px solid #0002}
 .place{max-width:124px;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-.place::before{content:'';display:inline-block;width:7px;height:7px;margin-right:5px;background:#568373;border-radius:50%}
-.stop,.place:hover{background:#1d1d1d;color:white}
+.place::before{content:'';display:inline-block;width:7px;height:7px;margin-right:5px;background:#28536a;border-radius:50%}
+.stop,.place:hover{background:#204963;color:white}
 .stop{padding:0;width:30px;height:30px;border:2px solid white;font-weight:700}
 .retry,.updating{left:50%;top:50%;padding:8px 16px}
 .updating{top:80px;pointer-events:none}

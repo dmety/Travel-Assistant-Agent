@@ -1,34 +1,80 @@
-
-/* 网页端设置区：按 design/account.html「Web 设置」补齐结构与样式。
-   components.css 已给这些类一套卡片/胶囊实现，这里按设计稿覆盖为裸行 + 方框三态；
-   颜色一律走 tokens.css 语义变量，不引入色板外色值。 */
-.set{padding:24px;max-width:760px;margin:0 auto}
-.set-head{display:flex;align-items:center;gap:12px;margin-bottom:20px;
-  padding:0;background:none;border:0;border-radius:0;box-shadow:none}
-.set-head .av{width:48px;height:48px;border-radius:50%;flex:0 0 auto;
-  background:var(--pine-soft);color:var(--pine);display:grid;place-items:center;
-  font-size:var(--fs-lg);font-weight:var(--w-strong);overflow:hidden}
-.set-head .av img{width:100%;height:100%;object-fit:cover}
-.set-head .nm{font-size:var(--fs-lg);font-weight:var(--w-strong)}
-.set-head .rl{font-size:var(--fs-xs);color:var(--text-3);margin-top:2px}
-.set-head .sp{margin-left:auto}
-.set-row{display:flex;align-items:center;gap:12px;padding:14px 0;
-  border-bottom:1px solid var(--line)}
-.set-row .ico{width:34px;height:34px;flex:0 0 auto;border-radius:var(--r-ctl);
-  background:var(--surface-2);color:var(--pine);display:grid;place-items:center;font-size:var(--fs-md)}
-.set-row .tx{flex:1;min-width:0}
-.set-row .tx .t{font-size:var(--fs-sm);font-weight:var(--w-strong)}
-.set-row .tx .d{font-size:var(--fs-xs);color:var(--text-3);margin-top:2px}
-.set-row .sp{margin-left:auto;color:var(--text-3)}
-.theme-seg{display:flex;gap:6px;padding:0;background:none;border:0;border-radius:0}
-.theme-seg button{min-height:30px;padding:0 12px;display:inline-block;
-  border:1px solid var(--line-strong);border-radius:var(--r-ctl);
-  background:var(--surface);color:var(--text-2);font-size:var(--fs-xs);font-weight:var(--w-body)}
-.theme-seg button[aria-pressed="true"]{border-color:var(--pine);
-  background:var(--pine-soft);color:var(--pine-hover);font-weight:var(--w-strong);box-shadow:none}
-.switch{width:42px;height:24px;border-radius:var(--r-pill);flex:0 0 auto;
-  background:var(--line-strong);position:relative;transition:none}
-.switch::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;
-  background:#fff;top:3px;left:3px;box-shadow:var(--shadow-1);transition:none}
-.switch.on{background:var(--pine)}
-.switch.on::after{left:21px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#fafaf8;-webkit-font-smoothing:antialiased}
+.settings{
+  color-scheme:light;--paper:light-dark(#fafaf8,#11171d);--ink:light-dark(#18222b,#f5f5f2);
+  --ocean:light-dark(#234e66,#abd6ec);--tint:light-dark(#e5edf1,#233a47);
+  --sub:light-dark(#636d77,#acb8c1);--line:light-dark(#dfe3e5,#303a44);
+  --ease:cubic-bezier(.22,.72,.24,1);
+  display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);
+  font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+  min-height:100svh;color:var(--ink);background:var(--paper)
+}
+.settings.dark{color-scheme:dark}
+.settings button,.settings summary,.settings a{color:inherit;text-decoration:none;font:inherit;cursor:pointer;background:none;border:0}
+.settings :focus-visible{outline:2px solid currentColor;outline-offset:4px}
+.settings .ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65}
+.settings .postcard{position:sticky;top:0;height:100svh;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:clamp(28px,4vw,66px);color:#fff;background:#283f52}
+.postcard .landscape,.postcard:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.postcard:after{content:"";z-index:-1;background:linear-gradient(#0a1e336b,transparent 36%,transparent 63%,#071726b0)}
+.postcard .home-brand{font-size:clamp(20px,1.7vw,28px);filter:drop-shadow(0 1px 5px #05152438)}
+.settings main{width:min(100%,760px);margin:0 auto;padding:clamp(20px,4vh,46px) clamp(28px,5vw,72px);display:flex;flex-direction:column}
+.settings nav,.settings nav a,.identity,.option,.setting,.settings summary{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.settings nav,.settings nav a{font-size:14px;color:var(--sub)}
+.settings nav a:hover,.settings summary:hover,.settings details a{color:var(--ocean)}
+.settings #themeBtn{display:grid;place-items:center;width:40px;height:40px;border-radius:50%}
+.settings #themeBtn:hover{background:var(--tint)}
+.preferences{margin:auto 0;padding-top:clamp(25px,4vh,54px)}
+.settings h1{font:650 clamp(34px,3.2vw,48px)/1.22 "Songti SC","STSong",serif;letter-spacing:.06em}
+.settings h2,.settings summary{font-size:16px;font-weight:550}
+.settings .identity{margin:clamp(21px,3.5vh,40px) 0 26px;gap:15px;justify-content:flex-start;padding-bottom:clamp(21px,3vh,32px);border-bottom:1px solid var(--line)}
+.settings #avatar{width:54px;aspect-ratio:1;flex:none;display:grid;place-items:center;background:var(--tint);color:var(--ocean);font-size:22px;font-weight:600;border-radius:50%;overflow:hidden}
+.settings #avatar img{width:100%;height:100%;object-fit:cover}
+.settings #avatar .ico{width:25px;height:25px}
+.settings .account{min-width:0;flex:1;overflow-wrap:anywhere}
+.settings .account strong{font-size:18px;font-weight:580}
+.settings .identity :is(a,button){color:var(--ocean);font-size:14px;min-height:42px;display:grid;align-items:center}
+.settings p{color:var(--sub);font-size:13px;margin-top:4px}
+.settings #themeSeg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(13px,1.45vw,24px);margin:17px 2px 26px}
+.settings .sample{display:block;position:relative;isolation:isolate;overflow:hidden;aspect-ratio:2.25;border-radius:9px;background:linear-gradient(#9ec4db,#ffebd3);color:#416885}
+.sample svg{display:block;width:100%;height:100%}
+.settings [data-mode=dark] .sample{background:linear-gradient(#122441,#546e8b);color:#10243d}
+.settings [data-mode=auto] .sample:after{content:"";position:absolute;inset:0 0 0 50%;backdrop-filter:brightness(.59) saturate(1.3);background:#10294947;border-left:1px solid #fff7}
+.settings [aria-pressed=true] .sample{outline:2px solid var(--ocean);outline-offset:3px}
+.settings .option{font-size:14px;color:var(--sub);margin-top:10px}
+.settings [aria-pressed=true] .option{font-weight:550;color:var(--ocean)}
+.settings .option .ico{width:16px;stroke-width:2.2}
+.settings .setting,.settings details{border-top:1px solid var(--line)}
+.settings .setting,.settings summary{padding:18px 0}
+.settings #notifySwitch{background:var(--sub);width:42px;height:25px;border-radius:18px;flex:none}
+.settings #notifySwitch:before{content:"";display:block;width:19px;height:19px;margin-left:3px;border-radius:50%;background:var(--paper)}
+.settings #notifySwitch[aria-checked=true]{background:var(--ocean)}
+.settings #notifySwitch[aria-checked=true]:before{transform:translateX(17px)}
+.settings summary{list-style:none}
+.settings summary::-webkit-details-marker{display:none}
+.settings summary:after{content:"";margin-right:8px;width:8px;height:8px;border:solid var(--sub);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.settings details[open] summary:after{transform:rotate(225deg)}
+.settings details p{margin:-6px 0 16px;line-height:1.8}
+.settings details a{display:block;margin-bottom:18px;font-size:14px}
+.settings .footnote{border-top:1px solid var(--line);padding-top:20px;font-size:12px}
+@media(prefers-reduced-motion:no-preference){
+  .settings .scene-enter-active,.settings .scene-leave-active{transition:opacity .6s}
+  .settings .scene-enter-from,.settings .scene-leave-to{opacity:0}
+  .settings #notifySwitch:before,.settings summary:after,.settings .sample svg{transition:transform .3s var(--ease)}
+  .settings,.settings #notifySwitch{transition:background-color .3s,color .3s}
+  .settings .sample:hover svg{transform:scale(1.07)}
+  .settings .preferences,.settings details[open] p{animation:settings-enter .5s var(--ease)}
+  @keyframes settings-enter{from{opacity:0;transform:translateY(10px)}}
+}
+@media(max-width:850px){
+  .settings{display:block}
+  .settings .postcard{position:relative;height:clamp(158px,23svh,238px);padding:22px max(22px,6vw)}
+  .settings .postcard:after{background:linear-gradient(90deg,#04152358,transparent 80%),linear-gradient(#091d304d,transparent 30%,#071726bc)}
+  .settings main{padding:12px max(22px,6vw) 26px;max-width:none}
+  .settings .preferences{padding-top:12px}
+  .settings .identity{margin:20px 0;padding-bottom:18px;gap:12px}
+  .settings #avatar{width:44px}
+  .settings .sample{aspect-ratio:1.75}
+  .settings .option{font-size:13px;gap:2px}
+  .settings #themeSeg{margin-bottom:15px}
+  .settings .setting,.settings summary{padding:15px 0}
+}

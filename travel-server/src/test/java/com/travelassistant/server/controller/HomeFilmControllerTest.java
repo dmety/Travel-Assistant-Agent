@@ -1,0 +1,44 @@
+package com.travelassistant.server.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class HomeFilmControllerTest {
+    @Test
+    void tracksFilesAndServesOnlyPlaybackAssets(@TempDir Path data) throws Exception {
+        var controller = new HomeFilmController(data.toString(), new ObjectMapper());
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        assertThat(controller.list().getBody()).isEmpty();
+        Path root = Files.createDirectory(data.resolve("home-films"));
+        Path clip = Files.writeString(root.resolve("01-山.mp4"), "frames");
+        Files.writeString(root.resolve("credits.json"), "{\"01-山.mp4\":\"m-123\"}");
+        Files.writeString(root.resolve("01-山.thumb.jpg"), "thumb");
+        Files.createSymbolicLink(root.resolve("02-link.mp4"), clip);
+        Files.createFile(root.resolve("empty.mp4"));
+        var first = controller.list().getBody();
+        assertThat(first).hasSize(1);
+        assertThat(first.get(0).thumb()).isTrue();
+        assertThat(first.get(0).source()).isEqualTo("m-123");
+        String url = "/api/attractions/home-film";
+        mvc.perform(get(url).param("file", "01-山.mp4").header("Range", "bytes=0-2"))
+                .andExpect(status().isPartialContent())
+                .andExpect(content().bytes("fra".getBytes()));
+        for (String name :
+                new String[] {"../01-山.mp4", "credits.json", "02-link.mp4", "01-山.jpg"}) {
+            mvc.perform(get(url).param("file", name)).andExpect(status().isNotFound());
+        }
+        Files.writeString(clip, "replaced");
+        assertThat(controller.list().getBody()).isNotEqualTo(first);
+        Files.delete(clip);
+        assertThat(controller.list().getBody()).isEmpty();
+        mvc.perform(get(url).param("file", "01-山.thumb.jpg")).andExpect(status().isNotFound());
+    }
+}
