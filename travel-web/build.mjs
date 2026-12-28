@@ -1,4 +1,4 @@
-import { refreshFilms } from '../tools/home-films.mjs';
+import { refreshFilms, startFilmDrop } from '../tools/home-films.mjs';
 import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -79,10 +79,12 @@ if (args.dev) {
   const server = await createServer(config);
   await server.listen();
   server.printUrls();
+  startFilmDrop(server.httpServer);
 } else if (args.preview) {
   if (!existsSync(resolve(output, 'index.html'))) throw new Error('请先执行 npm run build');
   const server = await preview(config);
   server.printUrls();
+  startFilmDrop(server.httpServer);
 } else {
   await build(config);
   copySharedStyles();

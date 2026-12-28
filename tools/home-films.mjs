@@ -62,40 +62,51 @@ async function sync() {
 
 // 开发服务器在后台检查，普通构建等待首次拉取。没有私库权限也能正常构建。
 let syncing
+function syncOnce() {
+  return syncing ??= sync().finally(() => { syncing = undefined })
+}
 export function refreshFilms() {
   if (process.env.CI || process.env.TRAVEL_FILMS_SYNC === 'off') return
-  return syncing ??= sync().catch(e => {
+  return syncOnce().catch(e => {
     console.warn('[首页视频] ' + (e.code ? '同步未完成，请检查网络、Git 登录和私库权限' : e.message)
       + '。继续使用本地影片或内置背景。')
-  }).finally(() => { syncing = undefined })
+  })
 }
 
-async function prepare(folder, file) {
-  const name = basename(file)
+class InvalidFilm extends Error {}
+
+async function prepare(folder, file, name) {
   if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,99}\.mp4$/u.test(name))
-    throw Error('请使用简短的地名和小写 .mp4 扩展名，例如 11-洱海.mp4')
+    throw new InvalidFilm('请缩短或修改文件名')
   const input = resolve(file)
   const stem = name.slice(0, -4)
   const files = [name, stem + '.jpg', stem + '.thumb.jpg']
   if (files.some(path => existsSync(join(folder, path)))) throw Error('本批文件重名')
   const {stdout} = await exec('ffprobe', ['-v','error','-select_streams','v:0','-show_entries',
     'stream=codec_name','-of','csv=p=0',input])
-  if (stdout.trim() !== 'h264') throw Error(name + ' 需要先转为 H.264 MP4')
+  if (!['h264','hevc'].includes(stdout.trim())) throw new InvalidFilm('请使用 H.264 或 H.265 编码')
+  const codec = stdout.trim() === 'h264' ? ['-c:v','copy']
+    : ['-c:v','libx264','-pix_fmt','yuv420p','-crf','19']
   const ffmpeg = (...args) => exec('ffmpeg', ['-loglevel','error','-nostdin','-n',...args], {cwd:folder})
-  await ffmpeg('-i',input,'-map','0:v:0','-an','-c:v','copy','-map_metadata','-1',
+  await ffmpeg('-xerror','-i',input,'-map','0:v:0','-an',...codec,'-map_metadata','-1',
     '-map_chapters','-1','-movflags','+faststart',name)
-  if ((await stat(join(folder,name))).size >= 100 * 1024 ** 2) throw Error(name + ' 请压缩到 100 MiB 以下')
+  if ((await stat(join(folder,name))).size >= 100 * 1024 ** 2) throw new InvalidFilm('请压缩到 100 MiB 以下')
   for (const [index, width] of [[1,1920],[2,320]]) {
     await ffmpeg('-i',name,'-frames:v','1','-vf','scale=min(iw\\,' + width + '):-2','-q:v','2',files[index])
   }
   return files
 }
 
-async function upload(files, {replace, source}) {
+async function upload(files, {replace, source, drop}) {
   if (!files.length) throw Error('用法：node tools/home-films.mjs upload 11-洱海.mp4')
   if (source !== undefined && (files.length !== 1 || !/^m-[0-9]+$/.test(source)))
     throw Error('--source 仅适用于单个视频，请填写影视飓风素材编号')
-  await sync()
+  await syncOnce()
+  // 自动投稿只使用已验证的团队仓库地址，拒绝另设的推送目标。
+  const origin = await git(library, 'config', '--get', 'remote.origin.url')
+  const push = await git(library, 'remote', 'get-url', '--push', '--all', 'origin')
+  if (push !== await git(library, 'ls-remote', '--get-url', origin))
+    throw Error('视频库推送地址与同步地址不同，已停止上传')
   // 单独的临时工作区和索引，避免把本机的其他文件夹或暂存修改带入视频提交。
   const temp = await mkdtemp(join(data, '.films-upload-'))
   const stage = join(temp, 'stage')
@@ -107,11 +118,12 @@ async function upload(files, {replace, source}) {
       ? JSON.parse(await git(stage, 'show', 'HEAD:credits.json')) : {}
     const previous = JSON.stringify(credits)
     for (const file of files) {
-      if (!replace && await git(stage, 'ls-files', '--', ':(icase,literal)' + basename(file)))
-        throw Error('已有同名视频，确认替换时加 --replace')
-      assets.push(...await prepare(stage, file))
-      if (source) credits[basename(file)] = source
-      else delete credits[basename(file)]
+      const name = drop?.name ?? basename(file)
+      if (!replace && await git(stage, 'ls-files', '--', ':(icase,literal)' + name))
+        throw new InvalidFilm(drop ? '已有同名视频，请改名' : '已有同名视频，确认替换时加 --replace')
+      assets.push(...await prepare(stage, file, name))
+      if (source) credits[name] = source
+      else delete credits[name]
     }
     if (JSON.stringify(credits) !== previous) {
       await writeFile(join(stage, 'credits.json'), JSON.stringify(credits, null, 2) + '\n')
@@ -119,7 +131,8 @@ async function upload(files, {replace, source}) {
     }
     await git(stage, 'add', '--', ...assets)
     if (!(await git(stage, 'diff', '--cached', '--name-only'))) throw Error('视频没有变化')
-    await git(stage, 'commit', '-m', '更新首页影片 ' + files.map(f => basename(f)).join('、'))
+    await git(stage, 'commit', '-m', '更新首页影片 ' + (drop?.name ?? files.map(f => basename(f)).join('、')))
+    if (drop && !(await drop.unchanged())) throw Error('原片仍在变化，等待重新处理')
     await git(stage, 'push', 'origin', 'HEAD:refs/heads/main')
     console.log('已上传到团队视频库，共 ' + files.length + ' 段')
   } finally {
@@ -142,4 +155,80 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       e.code ? '操作未完成，请检查 Git 权限、网络、影片格式及远端更新。' : e.message))
     process.exitCode = 1
   }
+}
+
+const inbox = join(root, '视频自动上传')
+async function fingerprint(path) {
+  const f = await lstat(path)
+  if (f.isFile() && f.size > 0) return [f.ino, f.size, f.mtimeMs, f.ctimeMs].join('-')
+}
+
+// 只归档原片，子目录不参与扫描。重名归档保留两份。
+async function archive(file, ...parts) {
+  let dir = inbox
+  for (const part of parts) {
+    dir = join(dir, part)
+    await mkdir(dir).catch(e => { if (e.code !== 'EEXIST') throw e })
+    if (!(await lstat(dir)).isDirectory()) throw Error('请检查归档目录')
+  }
+  if (existsSync(join(dir, basename(file)))) dir = await mkdtemp(join(dir, '副本-'))
+  await rename(file, join(dir, basename(file)))
+}
+
+// 定时扫描可恢复启动前的投递，也能处理 Finder 和资源管理器分多次写入的大文件。
+export function filmDropScanner() {
+  const pending = new Map()
+  return async function scan(now = Date.now()) {
+    if (!(await lstat(inbox)).isDirectory()) throw Error('请检查视频自动上传目录')
+    const items = await readdir(inbox, {withFileTypes:true})
+    const names = new Set(items.filter(entry => entry.isFile() && !entry.name.startsWith('.')
+      && /\.(mp4|mov)$/i.test(entry.name)).map(entry => entry.name))
+    for (const name of pending.keys()) if (!names.has(name)) pending.delete(name)
+    for (const original of names) {
+      const file = join(inbox, original)
+      const id = await fingerprint(file)
+      const state = pending.get(original)
+      if (!id || state?.id !== id) {
+        pending.set(original, {id, ready:now + 6000})
+        continue
+      }
+      if (now < state.ready) continue
+      const unchanged = async () => (await fingerprint(file)) === id
+      const name = original.slice(0,-4).replace(/[^\p{L}\p{N} _-]+/gu,' ').trim() + '.mp4'
+      try {
+        if (!state.uploaded) {
+          await upload([file], {drop:{name, unchanged}})
+          state.uploaded = true
+        }
+        if (await unchanged()) await archive(file, '已上传')
+        pending.delete(original)
+      } catch (e) {
+        if (e instanceof InvalidFilm && await unchanged()) {
+          await archive(file, '需处理', e.message)
+          console.warn('[首页视频]', original, e.message)
+          pending.delete(original)
+        } else {
+          state.ready = Date.now() + 120000
+          const reason = state.uploaded ? '上传成功，请检查本机归档目录'
+            : e.code === 'ENOENT' ? '请检查 Git、FFmpeg 和 ffprobe'
+            : e.code ? '请检查网络、权限和视频文件' : e.message
+          console.warn('[首页视频]', original, reason + '，两分钟后自动重试')
+        }
+      }
+    }
+  }
+}
+
+export function startFilmDrop(server) {
+  if (process.env.CI || process.env.TRAVEL_FILMS_SYNC === 'off') return
+  const scan = filmDropScanner()
+  let timer, closed = false
+  async function poll() {
+    try { await scan() }
+    catch { console.warn('[首页视频] 无法读取或整理投递文件，请检查', inbox) }
+    if (!closed) timer = setTimeout(poll, 3000).unref()
+  }
+  server.once('close', () => { closed = true; clearTimeout(timer) })
+  console.log('[首页视频] 拖入此文件夹即可自动上传到团队私有库：', inbox)
+  void poll()
 }
