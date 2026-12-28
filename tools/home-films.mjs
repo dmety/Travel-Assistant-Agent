@@ -1,4 +1,5 @@
 // 开发者共用私有库。浏览器和已部署的 JAR 都不接触 Git 凭据。
+import { filmTools } from './film-tools.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { constants, existsSync } from 'node:fs'
@@ -82,12 +83,13 @@ async function prepare(folder, file, name) {
   const stem = name.slice(0, -4)
   const files = [name, stem + '.jpg', stem + '.thumb.jpg']
   if (files.some(path => existsSync(join(folder, path)))) throw Error('本批文件重名')
-  const {stdout} = await exec('ffprobe', ['-v','error','-select_streams','v:0','-show_entries',
+  const tools = await filmTools()
+  const {stdout} = await exec(tools.ffprobe, ['-v','error','-select_streams','v:0','-show_entries',
     'stream=codec_name','-of','csv=p=0',input])
   if (!['h264','hevc'].includes(stdout.trim())) throw new InvalidFilm('请使用 H.264 或 H.265 编码')
   const codec = stdout.trim() === 'h264' ? ['-c:v','copy']
     : ['-c:v','libx264','-pix_fmt','yuv420p','-crf','19']
-  const ffmpeg = (...args) => exec('ffmpeg', ['-loglevel','error','-nostdin','-n',...args], {cwd:folder})
+  const ffmpeg = (...args) => exec(tools.ffmpeg, ['-loglevel','error','-nostdin','-n',...args], {cwd:folder})
   await ffmpeg('-xerror','-i',input,'-map','0:v:0','-an',...codec,'-map_metadata','-1',
     '-map_chapters','-1','-movflags','+faststart',name)
   if ((await stat(join(folder,name))).size >= 100 * 1024 ** 2) throw new InvalidFilm('请压缩到 100 MiB 以下')
@@ -210,7 +212,7 @@ export function filmDropScanner() {
         } else {
           state.ready = Date.now() + 120000
           const reason = state.uploaded ? '上传成功，请检查本机归档目录'
-            : e.code === 'ENOENT' ? '请检查 Git、FFmpeg 和 ffprobe'
+            : e.code === 'ENOENT' ? '请检查 Git 和原片路径'
             : e.code ? '请检查网络、权限和视频文件' : e.message
           console.warn('[首页视频]', original, reason + '，两分钟后自动重试')
         }

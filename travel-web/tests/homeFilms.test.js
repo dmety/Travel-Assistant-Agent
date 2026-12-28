@@ -28,7 +28,8 @@ test('两台开发机同步、投稿、同名保护和本地修改保护', t => 
   function machine(id) {
     const path = join(root,id,'tools','home-films.mjs')
     mkdirSync(join(root,id,'tools'), {recursive:true})
-    copyFileSync(new URL('../../tools/home-films.mjs',import.meta.url),path)
+    for (const name of ['home-films.mjs','film-tools.mjs'])
+      copyFileSync(new URL('../../tools/' + name,import.meta.url), join(root,id,'tools',name))
     return (...args) => run(process.execPath,path,...args)
   }
   const a = machine('a'), b = machine('b')
@@ -89,4 +90,30 @@ test('两台开发机同步、投稿、同名保护和本地修改保护', t => 
   writeFileSync(join(library,'README.md'),'pending')
   assert.throws(() => b('sync'), /未提交修改/)
   assert.equal(readFileSync(join(library,'README.md'),'utf8'),'pending')
+})
+
+test('缺少系统工具时拒绝损坏的下载，随后允许重试', t => {
+  const root = mkdtempSync(join(tmpdir(), 'film-tools-'))
+  t.after(() => rmSync(root, {recursive:true, force:true}))
+  const env = {...process.env, TRAVEL_WEB_TOOLCHAIN:root}
+  for (const key in env) if (key.toLowerCase() === 'path') delete env[key]
+  env.PATH = root
+  const url = new URL('../../tools/film-tools.mjs', import.meta.url).href
+  execFileSync(process.execPath, ['--input-type=module','-e', `
+    import { filmTools } from '${url}'
+    import { gzipSync } from 'node:zlib'
+    import assert from 'node:assert/strict'
+    let downloads = 0
+    globalThis.fetch = async () => {
+      downloads++
+      return new Response(gzipSync('not a binary'))
+    }
+    const first = filmTools()
+    assert.equal(first, filmTools())
+    await assert.rejects(first, /文件校验失败/)
+    await assert.rejects(filmTools(), /文件校验失败/)
+    assert.equal(downloads, 4)
+  `], {env, cwd:root, stdio:'pipe'})
+  const cached = readdirSync(root,{recursive:true, withFileTypes:true})
+  assert.ok(cached.every(item => item.isDirectory() && !item.name.startsWith('.download-')))
 })
