@@ -13,6 +13,39 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class HomeFilmControllerTest {
     @Test
+    void groupsRenditionsAndRejectsUnrelatedOrStaleFiles(@TempDir Path data) throws Exception {
+        var controller = new HomeFilmController(data.toString(), new ObjectMapper());
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        Path root = Files.createDirectory(data.resolve("home-playback"));
+        Path cache = Files.createDirectory(data.resolve("home-renditions"));
+        Path clip = Files.writeString(root.resolve("01-山.mp4"), "master");
+        String key = "6-" + Files.getLastModifiedTime(clip).toMillis();
+        Files.writeString(cache.resolve(key + "-01-山.720.mp4"), "small");
+        Files.writeString(root.resolve("01-山.1080.mp4"), "large");
+        Files.writeString(root.resolve("01-山.480.mp4"), "unlisted");
+        Files.writeString(root.resolve("02.720.mp4"), "orphan");
+        Files.createSymbolicLink(root.resolve("03.mp4"), clip);
+        assertThat(controller.list().getBody()).hasSize(1);
+        assertThat(controller.list().getBody().get(0).variants()).containsOnlyKeys("720", "1080");
+        String url = "/api/attractions/home-film";
+        mvc.perform(get(url).param("file", "01-山.720.mp4").header("Range", "bytes=1-3"))
+                .andExpect(status().isPartialContent())
+                .andExpect(content().bytes("mal".getBytes()));
+        mvc.perform(get(url).param("file", "01-山.1080.mp4"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes("large".getBytes()));
+        Files.writeString(clip, "updated");
+        for (String file :
+                new String[] {"01-山.720.mp4", "01-山.480.mp4", "02.720.mp4", "../01-山.1080.mp4"}) {
+            mvc.perform(get(url).param("file", file)).andExpect(status().isNotFound());
+        }
+        Files.delete(root.resolve("01-山.1080.mp4"));
+        Files.createSymbolicLink(root.resolve("01-山.1080.mp4"), clip);
+        assertThat(controller.list().getBody().get(0).variants()).isEmpty();
+        assertThat(controller.media("01-山.1080.mp4").getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
     void switchesToPublicPlaybackAfterInitialSync(@TempDir Path data) throws Exception {
         var controller = new HomeFilmController(data.toString(), new ObjectMapper());
         Path legacy = Files.createDirectory(data.resolve("home-films"));

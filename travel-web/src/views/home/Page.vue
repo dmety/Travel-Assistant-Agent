@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { deviceQuality, dropMonitor, sourceFor } from './playback.js'
 import {fallback, filmFromFile, rememberFilm} from './films.js'
 import { http } from '../../services/http.js'
 import FilmWheel from './FilmWheel.vue'
@@ -66,61 +67,167 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', refreshLibrary)
 })
 
-const video = ref(null)
+const panorama = ref(null)
 const playing = ref(false)
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const autoplay = ref(!reducedMotion.matches && !navigator.connection?.saveData)
 const progress = ref(0)
-const failed = ref(false)
 const clean = ref(false)
-function updateTime(e) {
-  const current = e.target
-  if (current === video.value) progress.value = current.currentTime / current.duration || 0
-}
-const unavailable = new Set()
-function onError(e) {
-  if (e.target !== video.value) return
-  failed.value = true
-  playing.value = false
-  // A removed or unreadable file should not stop the rest of the playlist.
-  unavailable.add(scene.value.video)
-  if (autoplay.value) {
-    advance()
-  }
-}
+const visible = ref(!document.hidden)
+const ceiling = ref(2160)
+const quality = ref(deviceQuality())
+const unavailable = reactive(new Set())
+const previous = shallowRef(null)
+const ready = ref(false)
+const warm = ref(false)
+let monitor = dropMonitor()
+let fadeTimer, resumeAt = 0
 
-watch(() => scene.value?.video, () => {
-  rememberFilm(scene.value)
-  playing.value = failed.value = false
-  progress.value = 0
-})
-function advance() {
+function layer(film) {
+  if (!film) return
+  const source = sourceFor(film, Math.min(quality.value, ceiling.value), unavailable)
+  if (source) return {...source, film}
+}
+const current = computed(() => layer(scene.value))
+const failed = computed(() => !!scene.value && !current.value)
+function nextIndex() {
   for (let step = 1; step < scenes.value.length; step++) {
     const next = (index.value + step) % scenes.value.length
-    if (!unavailable.has(scenes.value[next].video)) return selectFilm(next)
+    if (layer(scenes.value[next])) return next
   }
-  if (!failed.value) video.value?.play().catch(() => { autoplay.value = false })
+  return index.value
+}
+// A queued element becomes the active element in place. Reuse its buffer even
+// in browsers that don't share cached range requests between video elements.
+const layers = computed(() => {
+  if (!current.value) return []
+  if (previous.value) return [previous.value,current.value]
+  if (warm.value && autoplay.value && visible.value && !navigator.connection?.saveData) {
+    const next = nextIndex()
+    if (next !== index.value) return [current.value,layer(scenes.value[next])]
+  }
+  return [current.value]
+})
+function player() {
+  return panorama.value?.querySelector('video.active')
+}
+function play(el) {
+  if (!el || !visible.value || !autoplay.value) return
+  el.play().catch(error => {
+    if (el === player() && error.name === 'NotAllowedError') {
+      autoplay.value = false
+      reveal()
+    }
+  })
+}
+function reveal() {
+  ready.value = true
+  if (!previous.value) return
+  clearTimeout(fadeTimer)
+  fadeTimer = setTimeout(() => { previous.value = null }, reducedMotion.matches ? 0 : 1080)
+}
+watch(current, async (item, old) => {
+  const src = item?.src
+  if (old?.src === src) return
+  const outgoing = player()
+  const sameFilm = old && old.film.video === scene.value?.video
+  resumeAt = sameFilm && outgoing && !outgoing.ended ? outgoing.currentTime : 0
+  outgoing?.pause()
+  clearTimeout(fadeTimer)
+  previous.value = old && src && outgoing?.readyState >= 2 && !reducedMotion.matches
+    ? old
+    : null
+  monitor = dropMonitor()
+  warm.value = playing.value = false
+  ready.value = !previous.value
+  if (!sameFilm) progress.value = 0
+  if (!src) return
+  rememberFilm(scene.value)
+  await nextTick()
+  if (current.value?.src !== src) return
+  const el = player()
+  if (!el) return
+  if (resumeAt > 0) el.currentTime = resumeAt
+  if (!autoplay.value || !visible.value) reveal()
+  else play(el)
+})
+function onPlaying(el) {
+  if (el !== player() || !visible.value || !autoplay.value) return el.pause()
+  playing.value = true
+  if (!ready.value) reveal()
+}
+function updateTime(el) {
+  if (el !== player() || !Number.isFinite(el.duration) || !el.duration) return
+  progress.value = el.currentTime / el.duration
+  if (el.paused || el.seeking || !visible.value) return
+  if (el.duration - el.currentTime <= 2.5) warm.value = true
+  const {height,film} = current.value
+  if (height <= 720 || el.currentTime - resumeAt < .65 || el.duration - el.currentTime < .25) return
+  if (monitor(el.getVideoPlaybackQuality?.())) {
+    const lower = sourceFor(film,height-1,unavailable)
+    if (lower && lower.height < height) ceiling.value = lower.height
+  }
+}
+function layerClass(item) {
+  if (item.src === previous.value?.src) return 'frozen'
+  if (item.src !== current.value?.src) return 'queued'
+  return ['active','scene-enter-active',{'scene-enter-from':!ready.value}]
+}
+function onError(el, src) {
+  // A failed preload must not become a stalled player on the next switch.
+  if (el !== player() && !el.classList.contains('queued')) return
+  unavailable.add(src)
+  if (failed.value && autoplay.value) advance()
+}
+function retryLibrary() {
+  unavailable.clear()
+  refreshLibrary()
+}
+function advance() {
+  const next = nextIndex()
+  if (next !== index.value) selectFilm(next)
+  else if (!failed.value) play(player())
 }
 function selectFilm(next) {
   index.value = next
 }
 function toggleVideo() {
-  const el = video.value
+  const el = player()
+  if (!el) return
   autoplay.value = el.paused
-  if (el.paused) el.play().catch(() => { autoplay.value = false })
+  if (el.paused) play(el)
   else el.pause()
 }
+function visibilityChanged() {
+  visible.value = !document.hidden
+  monitor = dropMonitor()
+  if (!visible.value) player()?.pause()
+  else play(player())
+}
+function resize() { quality.value = deviceQuality() }
+onMounted(() => {
+  window.addEventListener('online', retryLibrary)
+  document.addEventListener('visibilitychange', visibilityChanged)
+  window.addEventListener('resize', resize)
+})
+onBeforeUnmount(() => {
+  clearTimeout(fadeTimer)
+  window.removeEventListener('online', retryLibrary)
+  document.removeEventListener('visibilitychange', visibilityChanged)
+  window.removeEventListener('resize', resize)
+  player()?.pause()
+})
 </script>
 <template>
 <div class="page cinema" :class="{ dark, clean }" @keydown.esc="clean=false">
-  <div v-if="scene" class="panorama" aria-hidden="true">
-    <Transition name="scene" mode="in-out">
-      <video v-if="!failed" :key="scene.video" ref="video" :class="scene.motion" :src="scene.video" :poster="scene.image" :preload="autoplay ? 'auto' : 'none'" :autoplay="autoplay" :loop="scenes.length < 2" playsinline muted
-             @ended="$event.target === video && scenes.length > 1 && advance()"
-             @playing="$event.target === video && (playing = true)" @pause="$event.target === video && (playing = false)"
-             @timeupdate="updateTime" @error="onError"></video>
-      <img v-else-if="scene.image" :key="scene.name" :src="scene.image" alt="" fetchpriority="high">
-    </Transition>
+  <div v-if="scene" ref="panorama" class="panorama" aria-hidden="true">
+    <video v-for="item in layers" :key="item.src" :src="item.src" :poster="item.film.image"
+           :class="[item.film.motion, layerClass(item)]"
+           :preload="autoplay ? 'auto' : 'none'" :loop="scenes.length < 2" playsinline muted
+           @ended="$event.target === player() && scenes.length > 1 && advance()"
+           @playing="onPlaying($event.target)" @pause="$event.target === player() && (playing=false)"
+           @timeupdate="updateTime($event.target)" @error="onError($event.target,item.src)"/>
+    <img v-if="failed && scene.image" :src="scene.image" alt="" fetchpriority="high">
   </div>
   <HomeNavigation/>
   <main class="hero">

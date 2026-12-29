@@ -60,6 +60,29 @@ test('两台开发机同步、投稿、同名保护和本地修改保护', t => 
     b('upload','--public','--replace',clip)
     assert.deepEqual(JSON.parse(readFileSync(join(library,'credits.json'))),{})
 
+    // 在隔离库内替换同名原片，验证多档生成、接收和过期版本清理。
+    const large = '03-风景.mp4'
+    run('ffmpeg','-f','lavfi','-i','color=s=3840x2160:d=0.2','-c:v','libx264',large)
+    // 模拟首次同步到仅含原版的旧库，缓存必须独立于 Git 工作区。
+    const original = join(library,large)
+    copyFileSync(join(root,large),original)
+    b('renditions')
+    const cache = join(root,'b/data/home-renditions')
+    assert.equal(readdirSync(cache).filter(n=>n.endsWith('.mp4')).length,2)
+    assert.ok(!readdirSync(library).includes('03-风景.720.mp4'))
+    rmSync(original)
+    a('upload','--public',large)
+    b('sync')
+    for (const size of [720,1080]) {
+      const file = join(library,'03-风景.'+size+'.mp4')
+      assert.equal(run('ffprobe','-v','error','-show_entries','stream=height',
+        '-of','csv=p=0',file).toString().trim(),String(size))
+    }
+    copyFileSync(join(root,clip),join(root,large))
+    a('upload','--public','--replace',large)
+    b('sync')
+    assert.deepEqual(readdirSync(library).filter(n=>n.startsWith('03-') && n.endsWith('.mp4')),[large])
+
     const inbox = join(root,'a','视频公开上传')
     mkdirSync(inbox)
     const oldInbox = join(root,'a','视频自动上传')

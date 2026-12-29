@@ -8,7 +8,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,7 +35,38 @@ public class HomeFilmController {
         this.mapper = mapper;
     }
 
-    public record Film(String file, String version, boolean poster, boolean thumb, String source) {}
+    public record Film(
+            String file,
+            String version,
+            boolean poster,
+            boolean thumb,
+            String source,
+            Map<String, String> variants) {}
+
+    private static final List<String> HEIGHTS = List.of("720", "1080");
+
+    // Only accept renditions bound to an existing source. A replacement invalidates its local cache.
+    private Path rendition(Path root, String file, String sourceVersion) {
+        if (version(root, file).isPresent()) {
+            return root.resolve(file);
+        }
+        Path cache = data.resolve("home-renditions");
+        if (root.equals(data.resolve("home-playback"))
+                && Files.isDirectory(cache, LinkOption.NOFOLLOW_LINKS)) {
+            return cache.resolve(sourceVersion + "-" + file);
+        }
+        return root.resolve(file);
+    }
+
+    private Map<String, String> variants(Path root, String stem, String sourceVersion) {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (String height : HEIGHTS) {
+            Path path = rendition(root, stem + "." + height + ".mp4", sourceVersion);
+            version(path.getParent(), path.getFileName().toString())
+                    .ifPresent(value -> result.put(height, sourceVersion + "-" + value));
+        }
+        return result;
+    }
 
     private Path library() {
         // The initial clone is renamed into place while the server may already be running.
@@ -96,7 +129,8 @@ public class HomeFilmController {
                                     video.get() + "-" + poster.orElse("") + "-" + thumb.orElse(""),
                                     poster.isPresent(),
                                     thumb.isPresent(),
-                                    source));
+                                    source,
+                                    variants(root, stem, video.get())));
                 }
             }
         }
@@ -114,9 +148,20 @@ public class HomeFilmController {
             return ResponseEntity.notFound().build();
         }
         String stem = file.substring(0, file.length() - ext.length());
-        if (!NAME.matcher(stem).matches()
-                || !exists(root, stem + ".mp4")
-                || !exists(root, file)) {
+        int dot = stem.lastIndexOf('.');
+        boolean variant = ext.equals(".mp4") && dot > 0 && HEIGHTS.contains(stem.substring(dot + 1));
+        if (variant) {
+            stem = stem.substring(0, dot);
+        }
+        if (!NAME.matcher(stem).matches()) {
+            return ResponseEntity.notFound().build();
+        }
+        var original = version(root, stem + ".mp4");
+        if (original.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Path path = variant ? rendition(root, file, original.get()) : root.resolve(file);
+        if (version(path.getParent(), path.getFileName().toString()).isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok()
@@ -125,6 +170,6 @@ public class HomeFilmController {
                         ext.equals(".mp4")
                                 ? MediaType.parseMediaType("video/mp4")
                                 : MediaType.IMAGE_JPEG)
-                .body(new FileSystemResource(root.resolve(file)));
+                .body(new FileSystemResource(path));
     }
 }

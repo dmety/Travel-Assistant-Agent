@@ -3,6 +3,7 @@ import { computed, reactive, ref, onMounted, onUnmounted } from 'vue';
 import AccountMenu from '../../components/AccountMenu.vue';
 import { useRoute, useRouter } from 'vue-router';
 import EscapeTitle from '../home/EscapeTitle.vue';
+import { deviceQuality, sourceFor } from '../home/playback.js';
 import { currentFilm, fallback, filmFromFile } from '../home/films.js';
 import { useTheme } from '../../composables/useTheme.js';
 import { http } from '../../services/http.js';
@@ -10,6 +11,8 @@ import { http } from '../../services/http.js';
 const { mode, cycle, dark } = useTheme();
 const film = ref(currentFilm())
 const video = ref()
+const quality = deviceQuality()
+const videoUrl = computed(() => film.value && sourceFor(film.value,quality).src)
 const playing = ref(false)
 const autoplay = !matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData
 const controller = new AbortController()
@@ -105,7 +108,7 @@ function continueTrip() {
 <template>
   <div class="account" :class="{ dark, registering: tab === 'register' }">
     <aside class="landscape">
-      <video v-if="film" ref="video" :src="film.video" :poster="film.image" muted loop playsinline
+      <video v-if="film" ref="video" :src="videoUrl" :poster="film.image" muted loop playsinline
         :autoplay="autoplay" :preload="autoplay?'auto':'none'" @playing="playing=true" @pause="playing=false"
         @error="film.video!==fallback.video && (film=fallback)" />
       <EscapeTitle />

@@ -1,4 +1,4 @@
-// 仅在开发者上传时准备工具。校验值来自该版本 GitHub Release 的未压缩文件。
+// 仅在上传或补齐本地播放版时准备工具。校验值来自该版本 GitHub Release 的未压缩文件。
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
