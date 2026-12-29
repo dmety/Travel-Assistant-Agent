@@ -10,9 +10,9 @@ const mask = `url(#${id}-glass)`
 </script>
 
 <template>
-  <span class="glass-lettering">
+  <span class="glass-lettering" :style="{ aspectRatio: width + ' / ' + height }">
     <span class="glass" :style="{ maskImage: mask, WebkitMaskImage: mask }"></span>
-    <svg :viewBox="`0 0 ${width} ${height}`" aria-hidden="true">
+    <svg preserveAspectRatio="xMidYMid meet" :viewBox="`0 0 ${width} ${height}`" aria-hidden="true">
       <defs>
         <!-- Map the same strokes onto the background at every responsive size. -->
         <mask :id="id + '-glass'" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox"
@@ -58,6 +58,7 @@ const mask = `url(#${id}-glass)`
   display: block;
   position: relative;
   width: 100%;
+  height: 100%;
   overflow: visible;
   filter: drop-shadow(0 3px 5px #03182980);
 }
@@ -83,7 +84,7 @@ const mask = `url(#${id}-glass)`
   .glass-lettering :deep(.letter) {
     transform-box: fill-box;
     transform-origin: center bottom;
-    animation: land .86s calc(var(--start, 0s) + var(--order, 0) * .085s) both;
+    animation: land .86s calc(var(--start, 0s) + var(--order, 0) * .085s) backwards;
   }
   .glass-lettering :deep(.glyphs > :nth-child(even)) { --tilt: 8deg; }
   .glass-lettering :deep(.glyphs > :nth-child(2)) { --order: 1; }

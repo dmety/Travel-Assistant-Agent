@@ -191,10 +191,10 @@ export async function planTrip(options) {
   catch(e) { notify(e.message); ui.messages.push({role:'error',text:e.message}); return false; }
   finally { ui.busy=false; }
 }
-export async function recommendPlace(place) {
+export async function recommendPlace(place, match) {
   const back=ui.board==='guide'?ui.guide.back:ui.board;
   const fromKb=ui.activeView==='kb' || (ui.board==='guide' && ui.guide.fromKb);
-  ui.guide={place,items:[],loading:true,back,fromKb};
+  ui.guide={place,items:[],loading:true,back,fromKb,match};
   const guide=ui.guide; ui.intake=null; ui.chatOpen=false; ui.prompt='';
   navigate('plan'); ui.board='guide';
   try { const items=await recommendations(place);

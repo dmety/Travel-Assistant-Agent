@@ -1,10 +1,11 @@
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { plannerUi as ui, navigate, notify } from '../../../stores/planner.js'
 import { request } from '../../../services/http.js'
 import { useTheme } from '../../../composables/useTheme.js'
 import { recommendPlace, send } from '../actions.js'
 import { highlights, ideas, findSpots, guideKey, localAlbums, scenicImage, shortCity } from '../discovery.js'
+import { suggestAlbums } from '../albumSearch.js'
 import { useLocalAlbums } from '../useLocalAlbums.js'
 import HomeBrand from '../../../views/home/HomeBrand.vue'
 import AccountMenu from '../../../components/AccountMenu.vue'
@@ -176,6 +177,47 @@ function previewPoint(point) {
   guidePanel.value?.enlarge(point)
 }
 const suggestions = ref(false)
+const catalog = shallowRef([])
+let catalogRequest
+async function loadCatalog() {
+  if (!catalogRequest) catalogRequest = localAlbums().catch(() => {
+    catalogRequest = null
+    return []
+  })
+  catalog.value = await catalogRequest
+  return catalog.value
+}
+watch(suggestions, open => { if (open && !catalog.value.length) loadCatalog() })
+const results = computed(() => suggestions.value ? suggestAlbums(catalog.value, search.value) : [])
+const showOptions = computed(() => suggestions.value && (!search.value.trim() || results.value.length > 0))
+function openResult({album,point}) {
+  suggestions.value = false
+  rail.value = false
+  field.value?.blur()
+  search.value = ''
+  if (ui.board === 'guide' || !planning.value) return recommendPlace(album.place,point)
+  explore(album.place,false,point)
+}
+function submitSearch() {
+  const first = results.value[0]
+  if (first?.point?.toLowerCase() === search.value.trim().toLowerCase()) return openResult(first)
+  browse(search.value,true)
+}
+function dismissSearch(event) {
+  if (!suggestions.value) return
+  event.stopPropagation()
+  field.value.focus()
+  suggestions.value = false
+}
+function moveFocus(event) {
+  if (event.isComposing || !['ArrowDown','ArrowUp'].includes(event.key)) return
+  const options = [...event.currentTarget.querySelectorAll('.quick-cities button')]
+  if (!options.length) return
+  event.preventDefault()
+  const items = [field.value,...options]
+  const step = event.key === 'ArrowDown' ? 1 : -1
+  items[(items.indexOf(event.target)+step+items.length)%items.length].focus()
+}
 const cities = [...new Set(highlights.map(p => p.city))]
 function suggest(city) {
   search.value = ''
@@ -189,6 +231,7 @@ function show(board, category='') {
 function browse(q, byName=false) {
   if (!shortCity(q)) return
   suggestions.value=false
+  field.value?.blur()
   ui.browseCity=shortCity(q)
   show(byName?'search':'city')
 }
@@ -196,7 +239,7 @@ let lastGallery, restoring=false
 // 城市页把有内部实景的景区排在前面，同时保留原检索结果和收藏所需的字段。
 async function cityPlaces(city, results) {
   if (results.some(p=>p.city!==city)) return results
-  const albums = await localAlbums().catch(()=>[])
+  const albums = await loadCatalog()
   const originals = new Map(results.map(p=>[guideKey(p),p]))
   const verified = albums.filter(a=>a.place.city===city)
     .sort((a,b)=>Number(!!b.place.file)-Number(!!a.place.file) || b.points.length-a.points.length)
@@ -257,11 +300,11 @@ function changeDesk(update, photo) {
     after?.classList.remove('trip-moving')
   })
 }
-function explore(p, hero=false) {
+function explore(p, hero=false, point) {
   lastGallery = {board:ui.board, city:ui.browseCity, tag:tag.value, top:scroll.value.scrollTop, frame:frame.value, pending:pending.value || !!error.value, key:key(p)}
   rail.value=false
   lastGallery.photo = hero ? '.journey' : `[data-place="${CSS.escape(key(p))}"] .place-frame`
-  changeDesk(() => { recommendPlace(p) }, lastGallery.photo)
+  changeDesk(() => { recommendPlace(p, point) }, lastGallery.photo)
 }
 async function backToGallery() {
   if (ui.guide.fromKb) {
@@ -314,15 +357,28 @@ onUnmounted(()=>window.removeEventListener('keydown',shortcut))
 <template>
 <section id="viewPlan" class="view desk" :class="{'wide-map':wide}" aria-label="行程工作台">
   <GuideIcons/>
-  <button v-if="rail" class="desk-shade" aria-label="关闭导航" @click="rail=false"></button>
-  <aside class="desk-rail" :class="{opened:rail}">
+  <button v-if="rail" class="desk-shade" tabindex="-1" aria-label="关闭导航" @click="rail=false"></button>
+  <aside class="desk-rail" :class="{opened:rail, suggesting:showOptions}">
+    <button v-if="rail" class="rail-close" aria-label="收起导航" @click="rail=false">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+    </button>
     <RouterLink class="desk-logo" to="/" aria-label="返回出逃计划首页"><HomeBrand/></RouterLink>
-    <form class="desk-search" @submit.prevent="browse(search,true)" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (suggestions=false)">
+    <form class="desk-search" @submit.prevent="submitSearch" @keydown="moveFocus" @keydown.esc="dismissSearch" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (suggestions=false)">
       <svg class="ico"><use href="#i-search"/></svg>
-      <input ref="field" v-model="search" type="search" maxlength="64" @focus="suggestions=true" @click="suggestions=true" :aria-controls="suggestions && !search.trim() ? 'quick-cities' : undefined" autocomplete="off" placeholder="搜索城市或景点" aria-label="搜索城市或景点">
-      <button v-if="search.trim()" aria-label="提交搜索">↵</button><kbd v-else>{{shortcutKey}}</kbd>
+      <input ref="field" v-model="search" type="search" enterkeyhint="search" maxlength="64" @input="suggestions=true" @focus="suggestions=true" @click="suggestions=true" :aria-controls="showOptions ? 'quick-cities' : undefined" autocomplete="off" placeholder="搜索城市或景点" aria-label="搜索城市或景点">
+      <button v-if="search.trim()" class="search-go" aria-label="提交搜索"><svg class="ico"><use href="#desk-arrow"/></svg></button><kbd v-else>{{shortcutKey}}</kbd>
       <div v-if="suggestions && !search.trim()" id="quick-cities" class="quick-cities">
-        <button v-for="city in cities" :key="city" type="button" @click="suggest(city)">{{city}}</button>
+        <button v-for="city in cities" :key="city" type="button" @mousedown.prevent @click="suggest(city)">{{city}}</button>
+      </div>
+      <div v-else-if="results.length" id="quick-cities" class="quick-cities place-results" role="group" aria-label="匹配的景区和看点">
+        <button v-for="item in results" :key="item.album.id" type="button"
+          @mousedown.prevent @click="openResult(item)">
+          <img v-if="item.album.image" :src="item.album.image" alt="">
+          <span><strong>{{ item.point || item.album.place.name }}</strong>
+            <small>{{ item.album.place.city }} · {{ item.point ? item.album.place.name : item.album.points.length+' 处看点' }}</small>
+          </span>
+          <svg class="ico" aria-hidden="true"><use href="#desk-arrow"/></svg>
+        </button>
       </div>
     </form>
     <nav aria-label="旅行索引" @keydown.esc="closeTools">

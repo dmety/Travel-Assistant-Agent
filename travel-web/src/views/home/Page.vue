@@ -10,6 +10,7 @@ import EscapeTitle from './EscapeTitle.vue'
 import NextStop from './NextStop.vue'
 
 const { dark } = useTheme()
+const signedIn = ref(false)
 const scenes = shallowRef([])
 const index = ref(0)
 const scene = computed(() => scenes.value[index.value])
@@ -30,7 +31,7 @@ function openingIndex(list) {
   }
 }
 
-let timer
+let timer, openingTimer
 let lastList
 let refreshing = false
 const libraryRequest = new AbortController()
@@ -44,7 +45,8 @@ async function refreshLibrary() {
     if (status !== 200 || !Array.isArray(data)) throw new Error('素材库暂不可用')
     const signature = JSON.stringify(data)
     if (signature === lastList) return
-    const list = data.length ? data.map(filmFromFile) : [fallback]
+    const list = data.filter(item => typeof item?.file === 'string' && /\.mp4$/i.test(item.file)).map(filmFromFile)
+    if (!list.length) list.push(fallback)
     const keep = list.findIndex(item => item.video === scene.value?.video)
     index.value = keep >= 0 ? keep : openingIndex(list)
     unavailable.clear()
@@ -57,6 +59,10 @@ async function refreshLibrary() {
   }
 }
 onMounted(() => {
+  // 慢网络下先播放内置短片，避免等素材列表时首屏一直空白。
+  openingTimer = setTimeout(() => {
+    if (!scenes.value.length) scenes.value = [fallback]
+  }, 700)
   refreshLibrary()
   timer = setInterval(refreshLibrary, 5000)
   document.addEventListener('visibilitychange', refreshLibrary)
@@ -64,6 +70,7 @@ onMounted(() => {
 onUnmounted(() => {
   libraryRequest.abort()
   clearInterval(timer)
+  clearTimeout(openingTimer)
   document.removeEventListener('visibilitychange', refreshLibrary)
 })
 
@@ -90,9 +97,9 @@ function layer(film) {
 }
 const current = computed(() => layer(scene.value))
 const failed = computed(() => !!scene.value && !current.value)
-function nextIndex() {
+function nextIndex(direction = 1) {
   for (let step = 1; step < scenes.value.length; step++) {
-    const next = (index.value + step) % scenes.value.length
+    const next = (index.value + direction * step + scenes.value.length) % scenes.value.length
     if (layer(scenes.value[next])) return next
   }
   return index.value
@@ -191,6 +198,36 @@ function advance() {
 function selectFilm(next) {
   index.value = next
 }
+function step(direction) {
+  selectFilm(nextIndex(direction))
+}
+function shortcut(event) {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
+  if (event.key === 'Escape') clean.value = false
+  if (!(event.target instanceof Element) || event.target.closest('input,textarea,select,[contenteditable],.account-menu')) return
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault()
+    step(event.key === 'ArrowLeft' ? -1 : 1)
+  } else if (event.code === 'Space' && !event.target.closest('button,a')) {
+    event.preventDefault()
+    if (!event.repeat) toggleVideo()
+  }
+}
+let touchStart
+function startSwipe(event) {
+  const point = event.touches[0]
+  // Leave edge swipes to browser history, and the thumbnail rail to FilmWheel.
+  touchStart = event.touches.length === 1 && point.clientX > 24 && point.clientX < innerWidth - 24 &&
+    !event.target.closest('button,a,.filmstrip,.nav') ? point : null
+}
+function endSwipe(event) {
+  if (!touchStart) return
+  const point = event.changedTouches[0]
+  const dx = point.clientX - touchStart.clientX
+  const dy = point.clientY - touchStart.clientY
+  touchStart = null
+  if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 1.6)) step(dx < 0 ? 1 : -1)
+}
 function toggleVideo() {
   const el = player()
   if (!el) return
@@ -206,12 +243,14 @@ function visibilityChanged() {
 }
 function resize() { quality.value = deviceQuality() }
 onMounted(() => {
+  window.addEventListener('keydown', shortcut)
   window.addEventListener('online', retryLibrary)
   document.addEventListener('visibilitychange', visibilityChanged)
   window.addEventListener('resize', resize)
 })
 onBeforeUnmount(() => {
   clearTimeout(fadeTimer)
+  window.removeEventListener('keydown', shortcut)
   window.removeEventListener('online', retryLibrary)
   document.removeEventListener('visibilitychange', visibilityChanged)
   window.removeEventListener('resize', resize)
@@ -219,7 +258,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-<div class="page cinema" :class="{ dark, clean }" @keydown.esc="clean=false">
+<div class="page cinema" :class="{ dark, clean }" @touchstart.passive="startSwipe" @touchend.passive="endSwipe" @touchcancel="touchStart=null">
   <div v-if="scene" ref="panorama" class="panorama" aria-hidden="true">
     <video v-for="item in layers" :key="item.src" :src="item.src" :poster="item.film.image"
            :class="[item.film.motion, layerClass(item)]"
@@ -229,11 +268,11 @@ onBeforeUnmount(() => {
            @timeupdate="updateTime($event.target)" @error="onError($event.target,item.src)"/>
     <img v-if="failed && scene.image" :src="scene.image" alt="" fetchpriority="high">
   </div>
-  <HomeNavigation/>
+  <HomeNavigation @session="signedIn=$event"/>
   <main class="hero">
     <EscapeTitle/>
     <NextStop/>
-    <RouterLink class="explore" to="/planner" :view-transition="!reducedMotion.matches">
+    <RouterLink class="explore" :to="signedIn ? '/planner' : '/explore'" :view-transition="!reducedMotion.matches">
       探索目的地
       <svg viewBox="0 0 36 16" aria-hidden="true">
         <path class="shaft" d="M1 8h33"/>
@@ -244,20 +283,28 @@ onBeforeUnmount(() => {
   <footer class="scene-controls">
     <template v-if="scene">
     <div class="film-bar">
-      <button v-if="!failed" type="button" class="player" :aria-label="playing ? '暂停短片' : '播放短片'" @click="toggleVideo">
+      <button v-if="!failed" type="button" class="player" :title="playing ? '暂停短片（空格）' : '播放短片（空格）'" :aria-label="playing ? '暂停短片' : '播放短片'" @click="toggleVideo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="playing ? 'M6 4h4v16H6z M14 4h4v16h-4z' : 'M6 4 20 12 6 20z'"/></svg>
       </button>
-      <div class="film-info" aria-live="polite">
-        {{ scene.name }}
+      <div class="film-info">
+        <span :key="scene.name" class="film-name">{{ scene.name }}</span>
         <a v-if="scene.credit" :href="scene.url" target="_blank" rel="noopener">
           <img v-if="scene.logo" :src="scene.logo" alt="影视飓风" width="64" height="19">
           <template v-else>© {{ scene.credit }}</template>
         </a>
-        <small v-if="failed">视频暂不可用</small>
+        <button v-if="failed" class="retry" @click="retryLibrary">视频暂不可用 · 重试</button>
       </div>
     </div>
-    <FilmWheel v-if="scenes.length > 1" :films="scenes" :index="index" :progress="progress" @select="selectFilm"/>
-    <button class="immersive" type="button" :aria-label="clean ? '退出纯享' : '纯享画面'" :aria-pressed="clean" @click="clean=!clean">
+    <div v-if="scenes.length > 1" class="reel">
+      <button type="button" class="step" aria-label="上一段风景" @click="step(-1)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <FilmWheel :films="scenes" :index="index" :progress="progress" @select="selectFilm"/>
+      <button type="button" class="step" aria-label="下一段风景" @click="step(1)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+    </div>
+    <button class="immersive" type="button" :title="clean ? '退出纯享（Esc）' : '纯享画面'" :aria-label="clean ? '退出纯享' : '纯享画面'" :aria-pressed="clean" @click="clean=!clean">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="clean ? 'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6' : 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'"/></svg>
     </button>
     </template>

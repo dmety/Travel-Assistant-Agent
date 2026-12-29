@@ -31,6 +31,27 @@
 .quick-cities,.tool-menu>div{padding:8px;background:var(--sheet);border-radius:16px;border:1px solid var(--line);box-shadow:0 10px 30px #0a221623}
 .quick-cities{position:absolute;inset:calc(100% + 8px) 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;color:var(--ink)}
 .quick-cities button{padding:8px 0;border-radius:10px}
+.desk-search .search-go{color:var(--forest);display:grid;place-items:center;width:32px;height:34px;margin-right:-9px}
+.quick-cities.place-results{grid-template-columns:minmax(0,1fr);max-height:min(390px,55dvh);overflow:auto}
+.place-results button{display:flex;align-items:center;gap:10px;text-align:left;padding:8px;min-width:0}
+.place-results img{width:46px;height:42px;border-radius:7px;object-fit:cover;flex:none}
+.place-results span{min-width:0;flex:1}
+.place-results :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.place-results strong{font-size:14px;font-weight:550}
+.place-results small{font-size:12px;color:var(--sub);margin-top:3px}
+.place-results .ico{transform:rotate(-45deg);color:var(--forest)}
+@media(min-width:1041px){.place-results{left:auto;width:max(100%,314px)}}
+.rail-close{display:none}
+@media(max-width:1040px){
+  .desk-rail.opened{width:min(88vw,320px)}
+  .desk-rail.opened .rail-close{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:44px;height:44px;font-size:18px;color:var(--sub)}
+  .desk-rail.suggesting nav{visibility:hidden}
+  .desk-rail.suggesting .quick-cities{overflow:auto;max-height:min(55dvh,calc(100dvh - 184px))}
+  .desk-rail.suggesting .quick-cities:not(.place-results){grid-auto-rows:min-content}
+  .desk-search{height:44px}
+  .desk-search input{font-size:16px}
+  .quick-cities button{min-height:42px}
+}
 .quick-cities button:hover,.desk-rail nav button:hover,.desk-rail nav button.active{color:var(--forest);background:var(--tint)}
 .desk-rail nav{margin:20px -4px 0;padding:0 4px 10px;overflow:auto;flex:1;scrollbar-width:thin}
 .desk-rail nav button{width:100%;padding:9px 12px;gap:12px;border-radius:10px;text-align:left;min-height:40px;line-height:1.5;margin:2px 0}
@@ -222,7 +243,7 @@
   .desk .desk-menu{display:flex}
   .desk-rail{display:none}
   .desk-rail.opened,.desk-shade{display:flex;position:absolute;inset:0;z-index:12;background:#10201855}
-  .desk-rail.opened{width:245px;z-index:13;background:var(--rail)}
+  .desk-rail.opened{z-index:13;background:var(--rail)}
 }
 @media(max-width:780px){
   #viewPlan.desk:not([hidden]){grid-template-columns:100%;--inset:16px}

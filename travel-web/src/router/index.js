@@ -25,9 +25,18 @@ for (const [path] of pages) {
 }
 
 const router = createRouter({ history: createWebHistory(), routes });
-router.beforeEach(to => {
+router.beforeEach(async to => {
   if (to.path === '/' && ['mode','next','stay'].some(key => key in to.query)) {
     return { path: '/login', query: to.query, hash: to.hash }
+  }
+  // 列表和筛选公开，卡片、封面、随心逛及直接访问详情共用同一入口。
+  if (to.path === '/explore' && to.query.spot) {
+    const { http } = await import('../services/http.js')
+    const session = await http.get('/api/account/me', { timeout: 5000 }).catch(() => null)
+    if (session?.status !== 200 || !session.data?.username) {
+      return { path: '/login', query: { next: to.fullPath } }
+    }
+    to.meta.reader = session.data.username
   }
 })
 router.beforeResolve(async to => { await loadRouteStyles(to.path); });

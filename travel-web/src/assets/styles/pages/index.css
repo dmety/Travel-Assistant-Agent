@@ -67,7 +67,7 @@ header {
   align-self: start;
   font-size: 14px;
 }
-.back, .theme, .demo a { display: inline-flex; align-items: center; min-height: 42px; gap: 10px; }
+.back, .theme, .demo :is(a, button) { display: inline-flex; align-items: center; min-height: 42px; gap: 10px; }
 .back { color: #fff; text-shadow: 0 1px 6px #07191659; }
 .back:hover svg { transform: translateX(-4px); }
 .theme { position: relative; margin-left: auto; width: 42px; border-radius: 50%; justify-content: center; transition: background .25s; }
@@ -95,7 +95,14 @@ header {
 }
 .landscape video,.landscape::after {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
 .landscape::after {content:"";z-index:-1;background:linear-gradient(#06142988,transparent 32%,transparent 60%,#071728a6)}
-.landscape .escape-title {position:absolute;top:48%;left:26%;translate:-50% -50%;width:min(32vw,410px)}
+.login-mark {
+  grid-area: 2 / 1;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+}
+.login-mark .escape-title { width: min(78%, 32vw, 410px); margin: 0; }
 .shot,.shot a,.shot button {display:flex;align-items:center}
 .shot {position:absolute;bottom:var(--edge);left:var(--gutter);gap:14px;font-size:14px;letter-spacing:.12em}
 .shot button {width:40px;height:40px;justify-content:center;margin-left:-10px}
@@ -105,20 +112,24 @@ header {
 .account .theme:hover {background:#fff2}
 .account .theme-tip {color:var(--ink);background:var(--paper)}
 .account .auth {width:min(100%,430px);padding:clamp(22px,3.3vw,46px);border-radius:20px;backdrop-filter:blur(28px) saturate(.8);background:color-mix(in srgb,var(--paper) 88%,transparent);border:1px solid #ffffff3b;box-shadow:0 22px 80px #07142929}
+main, .login-mark {
+  min-width: 0;
+  padding-block: 32px clamp(44px, 10vh, 100px);
+}
 main {
   grid-area: 2 / 2;
   margin: auto 0;
-  padding: 32px var(--gutter) clamp(44px, 10vh, 100px);
+  padding-inline: var(--gutter);
   animation: arrive .55s var(--ease);
 }
 @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 h1 {
   margin: 0 0 clamp(20px,3.6svh,42px);
-  font: 700 clamp(38px, min(6.2svh,4.6vw), 72px)/1.28 "Songti SC",STSong,"Noto Serif CJK SC",SimSun,serif;
+  font: 700 clamp(38px, min(6.2svh,4.6vw), 72px)/1.28 "Songti SC",STSong,"Noto Serif CJK SC",SimSun,"Microsoft YaHei",serif;
   letter-spacing: .055em;
 }
 .words, .panels { display: grid; }
-.words { overflow: hidden; }
+.words { overflow: hidden; white-space: nowrap; font-synthesis: none; }
 .words span, form {
   grid-area: 1 / 1;
   transition: opacity .23s ease, transform var(--slide);
@@ -188,27 +199,29 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in sr
 .submit:active { transform: scale(.985); }
 .message { min-height: 36px; text-align: center; font-size: 13px; padding-top: 8px; }
 .message span { display: block; animation: arrive .24s var(--ease); }
+.message .intent { color:var(--secondary); }
 .message.err { color: var(--error); }
 .demo { display: flex; align-items: center; gap: 20px; color: var(--secondary); font-size: 14px; }
 .demo::before, .demo::after { content: ""; height: 1px; flex: 1; background: var(--stroke); }
-.demo a { transition: color .2s, transform .25s; }
-.demo a:hover { color: var(--ink); transform: translateY(-2px); }
+.demo :is(a, button) { transition: color .2s, transform .25s; }
+.demo :is(a, button):hover { color: var(--ink); transform: translateY(-2px); }
 @media (max-width: 800px) {
-  .account { grid-template-columns: 1fr; grid-template-rows: clamp(132px, 25svh, 230px) 1fr; }
-  .landscape .escape-title {left:50%;top:calc(clamp(132px,25svh,230px) * .64);width:min(52vw,215px)}
+  .account { display:flex; flex-direction:column; }
+  .account header { align-self:stretch; }
+  .account .login-mark { margin-top:auto; padding: 12px 0 clamp(16px, 4svh, 42px); }
+  .login-mark .escape-title { width: min(54vw, 244px); }
   .shot {bottom:10px;font-size:12px}
-  .account main {padding:0 16px 70px}
+  .account main {margin:0 0 auto;padding:0 16px 68px}
   .account .auth {padding:22px}
   .landscape::after { background: linear-gradient(#09211cab, transparent 45%, #09211cc7); }
   .theme { color: white; }
   .theme:hover { background: #ffffff26; }
-  main { grid-area: 2 / 1; padding-block: 26px; }
   h1 { margin-bottom: 15px; }
   label { margin-top: 14px; }
   .submit { margin-top: 20px; }
 }
 @media (max-height: 720px) {
-  main { padding-block: 16px 24px; }
+  main, .login-mark { padding-block: 16px 24px; }
   h1 { margin-bottom: 12px; }
   label { margin-top: 12px; }
   .submit { margin-top: 20px; }

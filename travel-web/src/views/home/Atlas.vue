@@ -17,6 +17,7 @@ const loading = ref(true)
 const failed = ref(false)
 const city = computed(() => typeof route.query.city === 'string' ? route.query.city : '')
 const keyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const lookup = ref(null)
 const pageSize = 15
 const limit = ref(pageSize)
 const retry = ref(0)
@@ -58,20 +59,21 @@ const search = computed(() => keyword.value.trim().toLowerCase())
 function matchingPoint(a) {
   return search.value && a.points.find(name => name.toLowerCase().includes(search.value))
 }
-const filtered = computed(() => albums.value.filter(a => {
-  if (city.value && city.value !== a.place.city) return false
+const matches = computed(() => albums.value.filter(a => {
   const q = search.value
   return !q || a.place.city === q.replace(/市$/,'') || a.id.toLowerCase().includes(q) ||
     (a.place.city+a.place.name).toLowerCase().includes(q) || matchingPoint(a)
 }))
+const filtered = computed(() => city.value ? matches.value.filter(a => a.place.city === city.value) : matches.value)
 const switchingCity = ref(false)
-async function choose(value) {
+async function choose(value, keepQuery = false) {
   switchingCity.value = true
-  keyword.value = ''
+  if (!keepQuery) keyword.value = ''
   try {
-    await router.replace({ path:'/explore', query:value ? {city:value} : {} })
+    await router.replace({ path:'/explore', query:{ city:value || undefined, q:keyword.value.trim() || undefined } })
     await nextTick()
-    window.scrollTo(0,0)
+    if (keepQuery) collection.value?.querySelector('.masthead')?.scrollIntoView()
+    else window.scrollTo(0,0)
   } finally { switchingCity.value = false }
 }
 watch([city,search], () => { limit.value = pageSize })
@@ -87,13 +89,12 @@ watch([city,loading], async () => {
   if (active) tabs.value.scrollLeft = active.offsetLeft - (tabs.value.clientWidth-active.offsetWidth)/2
 }, {flush:'post'})
 
-// 图鉴与景区概览公开。详情操作复用登录页的站内回跳地址。
+// 详情已由路由校验身份，列表页单独检查规划入口的登录状态。
 const reader = ref('')
 const loginHref = computed(() => router.resolve({path:'/login', query:{next:route.fullPath}}).href)
 let sessionCheck
 async function refreshReader() {
   sessionCheck?.abort()
-  if (!selected.value) return
   sessionCheck = new AbortController()
   const { signal } = sessionCheck
   try {
@@ -103,10 +104,17 @@ async function refreshReader() {
     if (!signal.aborted) reader.value = ''
   }
 }
-watch(selected, () => {
-  reader.value = ''
-  refreshReader()
+const planLink = computed(() => {
+  const destination = selected.value?.place.city || city.value
+  const path = router.resolve({path:'/planner', query:destination ? {city:destination} : {}}).href
+  return reader.value ? path : {path:'/login', query:{next:path}}
+})
+watch(() => route.meta.reader, username => {
+  if (!username) return
+  sessionCheck?.abort()
+  reader.value = username
 }, {immediate:true})
+onMounted(() => { if (!reader.value) refreshReader() })
 onMounted(() => window.addEventListener('focus', refreshReader))
 onUnmounted(() => {
   sessionCheck?.abort()
@@ -117,6 +125,24 @@ const collection = ref(null)
 function showResults() {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   collection.value?.querySelector('.masthead')?.scrollIntoView({behavior:reduced?'instant':'smooth'})
+}
+function focusSearch() {
+  lookup.value?.focus({preventScroll:true})
+  showResults()
+}
+function shortcut(e) {
+  if (guide.value || e.isComposing || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return
+  if (e.key !== '/' || e.target.closest('input,textarea,select,[contenteditable]')) return
+  e.preventDefault()
+  focusSearch()
+}
+onMounted(() => window.addEventListener('keydown', shortcut))
+onUnmounted(() => window.removeEventListener('keydown', shortcut))
+async function more() {
+  const first = limit.value
+  limit.value += pageSize
+  await nextTick()
+  shelf.value?.children[first]?.focus({preventScroll:true})
 }
 const shuffle = ref(null)
 let origin = 'shelf'
@@ -176,6 +202,7 @@ watch([selected, retry], async ([album], [previous], cleanup) => {
       <button class="theme" :aria-label="dark?'切换浅色':'切换深色'" @click="mode=dark?'light':'dark'">
         <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 1 1 0 18Z" fill="currentColor"/></svg>
       </button>
+      <RouterLink :to="planLink" class="plan-link">规划行程<svg class="ico" aria-hidden="true"><use href="#desk-arrow"/></svg></RouterLink>
       <RouterLink to="/" class="home-link"><svg class="ico"><use href="#desk-arrow"/></svg>首页</RouterLink>
     </header>
     <main>
@@ -199,7 +226,8 @@ watch([selected, retry], async ([album], [previous], cleanup) => {
           </button>
           <label class="lookup">
             <svg class="ico" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
-            <input v-model="keyword" type="search" @keydown.enter="$event.target.blur();showResults()" maxlength="50" placeholder="搜索城市、景区或看点" aria-label="搜索城市、景区或看点">
+            <input ref="lookup" v-model="keyword" type="search" enterkeyhint="search" autocomplete="off" aria-keyshortcuts="/" @keydown.enter="$event.target.blur();showResults()" maxlength="50" placeholder="搜索城市、景区或看点" aria-label="搜索城市、景区或看点">
+            <kbd v-if="!keyword" aria-hidden="true">/</kbd>
           </label>
         </div>
         <div v-if="loading" class="atlas-loading" role="status"><span>正在打开图鉴…</span><i v-for="n in 6" :key="n"/></div>
@@ -219,7 +247,14 @@ watch([selected, retry], async ([album], [previous], cleanup) => {
             </label>
           </div>
           <div v-if="route.query.spot && !selected" class="status">这本相册暂未收录 <button @click="choose('')">浏览全部</button></div>
-          <p v-if="!filtered.length" class="status" role="status">暂未找到匹配的实景 <button @click="choose('')">查看全部</button></p>
+          <div v-if="!filtered.length" class="status empty" role="status">
+            <h2>{{ city ? city+'暂无匹配景区' : '暂未找到匹配的实景' }}</h2>
+            <p v-if="matches.length">其他城市有 {{ matches.length }} 处相关景区</p>
+            <p v-else>试试城市、景区名，或景区里的看点。</p>
+            <button v-if="matches.length" @click="choose('',true)">查看全国结果</button>
+            <button v-else-if="keyword" @click="keyword='';focusSearch()">清空搜索</button>
+            <button v-else @click="choose('')">查看全部</button>
+          </div>
           <div ref="shelf" class="shelf" :inert="switchingCity" :class="{searching:!!search}">
             <TransitionGroup name="reveal" appear @leave="(_,done)=>done()">
             <RouterLink v-for="(a,i) in filtered.slice(0,limit)" :key="a.id" class="tile" @click="origin='shelf'" :data-id="a.id" :style="{'--delay': Math.min(i,5)*32+'ms'}"
@@ -235,7 +270,7 @@ watch([selected, retry], async ([album], [previous], cleanup) => {
             </RouterLink>
             </TransitionGroup>
           </div>
-          <button v-if="filtered.length>limit" class="more" @click="limit+=pageSize">查看更多 <svg class="ico"><use href="#desk-arrow"/></svg></button>
+          <button v-if="filtered.length>limit" class="more" @click="more">再看 {{ Math.min(pageSize,filtered.length-limit) }} 处 <svg class="ico"><use href="#desk-arrow"/></svg></button>
         </template>
       </div>
     </main>
@@ -251,9 +286,12 @@ watch([selected, retry], async ([album], [previous], cleanup) => {
 .atlas-cover{margin-inline:calc(-1 * var(--margin))}
 .atlas-header{height:78px;border-bottom:1px solid var(--line);gap:20px}
 .atlas-header :deep(.home-brand){font-size:20px}
+.plan-link,.home-link{display:flex;align-items:center;gap:6px;min-height:44px;font-size:14px}
+.plan-link svg{transform:rotate(-45deg)}
+.plan-link:hover,.home-link:hover{text-decoration:underline;text-underline-offset:6px}
 .theme{margin-left:auto;font-size:20px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%}
 .theme:hover{background:var(--tint)}
-.home-link{gap:7px;font-size:14px}
+
 .home-link svg{transform:rotate(180deg)}
 main{container-type:inline-size}
 main :deep(.guide){margin-top:24px}
@@ -275,7 +313,10 @@ main :deep(.guide){margin-top:24px}
 .lookup .ico{font-size:20px}
 input{font:inherit;font-size:14px;background:none;color:var(--ink);border:none;outline:none;min-width:0;flex:1}
 input::placeholder{color:var(--sub)}
-.filters{gap:10px;margin:20px 0 23px;justify-content:space-between;font-size:15px}
+.lookup kbd{font:14px system-ui;display:grid;place-items:center;width:23px;height:23px;border-radius:5px;border:1px solid var(--line)}
+.lookup:focus-within kbd{display:none}
+@media(hover:none){.lookup kbd{display:none}}
+.filters{position:sticky;top:0;z-index:1;background:var(--paper);padding-block:8px;gap:10px;margin:12px 0 15px;justify-content:space-between;font-size:15px}
 .filters nav{position:relative;overflow:auto;scrollbar-width:none;gap:5px;padding:3px}
 .filters button,.selector{flex:none;padding:8px clamp(12px,1.25vw,21px);border-radius:50px}
 .filters button:hover,.selector:hover{background:var(--tint)}
@@ -285,7 +326,7 @@ select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer
 .summary{gap:9px;font-size:13px;letter-spacing:.04em;color:var(--sub);margin:3px 0 0}
 .summary i,.tile i{height:1px;width:20px;background:currentColor;opacity:.55}
 .shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.6vw,24px)}
-.tile{align-items:flex-end;justify-content:space-between;gap:10px;position:relative;isolation:isolate;padding:clamp(16px,2vw,30px);border-radius:12px;overflow:hidden;min-height:clamp(225px,22cqw,302px);color:white;background:#293e4b}
+.tile{scroll-margin-top:80px;align-items:flex-end;justify-content:space-between;gap:10px;position:relative;isolation:isolate;padding:clamp(16px,2vw,30px);border-radius:12px;overflow:hidden;min-height:clamp(225px,22cqw,302px);color:white;background:#293e4b}
 .tile img,.tile:before{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;transition:transform .6s var(--ease)}
 .tile:before{content:"";z-index:-1;background:linear-gradient(180deg,transparent 26%,#00132114 48%,#041420cf 100%)}
 .tile .caption span{font-size:13px;letter-spacing:.05em;gap:7px}
@@ -333,6 +374,9 @@ select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer
 .more svg{transform:rotate(90deg)}
 .more:hover{background:var(--sage)}
 .status{margin:70px auto;text-align:center;color:var(--sub)}
+.empty h2{font:600 22px var(--serif);color:var(--ink)}
+.empty p{font-size:14px;margin:12px 0}
+.status.empty button{margin:0;padding:10px 18px;background:var(--tint);border-radius:24px;text-decoration:none}
 .status button{margin-left:10px;color:var(--forest);text-decoration:underline}
 @container(max-width:899px){
   .shelf{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -345,6 +389,7 @@ select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer
 @media(max-width:740px){
   .atlas{--margin:18px}
   .atlas-header{height:62px;gap:10px}
+  .plan-link,.home-link{font-size:13px;gap:4px}
   .atlas-header :deep(.home-brand){font-size:17px}
   main :deep(.guide){margin-top:14px}
   .masthead{flex-wrap:wrap;justify-content:space-between;gap:9px}
@@ -355,7 +400,7 @@ select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer
   .shuffle .ico{font-size:19px}
   .lookup{width:100%;height:43px}
   input{font-size:16px}
-  .filters{font-size:14px;gap:5px;margin:12px 0 15px}
+  .filters{font-size:14px;gap:5px;margin:4px 0 7px}
   .filters nav{gap:0}
   .selector{gap:4px;padding-inline:10px;max-width:42%;overflow-wrap:anywhere}
   .summary{gap:6px;font-size:12px}
@@ -366,6 +411,10 @@ select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer
   .tile .caption span svg{display:none}
   .tile h2,.tile h2.long{font-size:clamp(17px,4.5cqw,22px)}
   .tile .arrow{display:none}
+  .tile:only-child{grid-column:1/-1;min-height:clamp(195px,65cqw,300px);padding:20px}
+  .tile:only-child h2{font-size:clamp(22px,6cqw,28px)}
+  .tile:only-child .arrow{display:block}
+  .tile:only-child:before{background:linear-gradient(transparent 15%,#041420df)}
 }
 @media(max-width:405px){
   .heading{flex-direction:column;align-items:flex-start;gap:0}
