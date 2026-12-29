@@ -6,10 +6,6 @@ const profile = 'M16.25 7.6a4.25 4.25 0 1 1-8.5 0 4.25 4.25 0 1 1 8.5 0ZM4.2 20.
 
 <template>
   <header class="nav">
-    <RouterLink class="atlas-nav" to="/explore">
-      实景图鉴
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
-    </RouterLink>
     <AccountMenu>
       <template #avatar>
         <svg class="profile-mark" viewBox="0 0 24 24" aria-hidden="true"><path :d="profile"/></svg>

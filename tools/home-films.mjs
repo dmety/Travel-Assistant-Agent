@@ -2,7 +2,7 @@
 import { filmTools } from './film-tools.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { constants, existsSync } from 'node:fs'
+import { constants, existsSync, realpathSync } from 'node:fs'
 import { copyFile, lstat, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -235,7 +235,15 @@ async function upload(files, {replace, source, drop}) {
   await refreshFilms()
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isEntry() {
+  // macOS 的 /var、/tmp 是符号链接，直接比较路径会漏掉命令行入口。
+  try {
+    return resolve(process.argv[1]) && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))
+  } catch {
+    return false
+  }
+}
+if (process.argv[1] && isEntry()) {
   try {
     const {positionals:[command,...files], values} = parseArgs({
       options:{public:{type:'boolean'},replace:{type:'boolean'},source:{type:'string'}}, allowPositionals:true

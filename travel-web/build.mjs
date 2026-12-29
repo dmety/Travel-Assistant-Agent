@@ -35,7 +35,7 @@ const { values: args } = parseArgs({
   }
 });
 const apiTarget = process.env.TRAVEL_WEB_API_URL || 'http://127.0.0.1:' + (process.env.SERVER_PORT || '8080');
-const proxy = { '/api': { target: apiTarget, changeOrigin: true } };
+const proxy = { '^/api/': { target: apiTarget, changeOrigin: true } };
 const port = args.port === undefined ? undefined : Number(args.port);
 if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
   throw new Error('端口必须是 1 到 65535 之间的整数');

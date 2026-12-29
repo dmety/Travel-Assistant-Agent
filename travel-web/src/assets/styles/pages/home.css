@@ -54,7 +54,7 @@ button { border: none; background: none; font: inherit; color: inherit; cursor: 
     linear-gradient(#020a14a6,transparent 29%,#08121c15 50%,transparent 69%,#040b12bf);
   transition:opacity .4s;
 }
-.nav, .atlas-nav, .login, .explore {
+.nav, .login, .explore {
   display: flex;
   align-items: center;
 }
@@ -65,7 +65,7 @@ button { border: none; background: none; font: inherit; color: inherit; cursor: 
   margin-right: -10px;
   color: #fffffff2;
 }
-.nav :is(.atlas-nav, .login, .avatar-trigger) {
+.nav :is(.login, .avatar-trigger) {
   justify-content: center;
   min-height: 44px;
   min-width: 44px;
@@ -73,12 +73,11 @@ button { border: none; background: none; font: inherit; color: inherit; cursor: 
   border-radius: 4px;
   filter: drop-shadow(0 1px 2px #03132399);
 }
-.atlas-nav, .explore {
+.explore {
   font: 400 clamp(14px, 1.08vw, 17px)/1.5 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   letter-spacing: .12em;
 }
-.atlas-nav { gap: 8px; }
-.atlas-nav svg, .nav .profile-mark, .explore svg {
+.nav .profile-mark, .explore svg {
   width: 22px;
   height: 22px;
   fill: none;
@@ -87,10 +86,9 @@ button { border: none; background: none; font: inherit; color: inherit; cursor: 
   stroke-linejoin: round;
   stroke-width: 1.5;
 }
-.atlas-nav svg { width: .92em; height: .92em; }
 .nav .avatar-trigger .account-chevron { display: none; }
-.nav :is(.atlas-nav,.login,.avatar-trigger):is(:hover,:focus-visible,[aria-expanded="true"]) { color: white; }
-.nav :is(.atlas-nav,.login,.avatar-trigger):focus-visible {
+.nav :is(.login,.avatar-trigger):is(:hover,:focus-visible,[aria-expanded="true"]) { color: white; }
+.nav :is(.login,.avatar-trigger):focus-visible {
   outline-width: 1px;
   outline-offset: 1px;
 }
@@ -109,9 +107,7 @@ button { border: none; background: none; font: inherit; color: inherit; cursor: 
 .nav .account-options :is(a,button) { min-height: 44px; }
 .nav .account-options :is(a,button):is(:hover,:focus-visible) { background: #ffffff1f; }
 @media (prefers-reduced-motion: no-preference) {
-  .atlas-nav { gap: 8px; }
-.atlas-nav svg, .nav .profile-mark, .explore svg { transition: transform .28s cubic-bezier(.2,.7,.2,1); }
-  .atlas-nav:is(:hover,:focus-visible) svg { transform: translate(2px,-2px); }
+  .nav .profile-mark, .explore svg { transition: transform .28s cubic-bezier(.2,.7,.2,1); }
   .nav :is(.login,.avatar-trigger):is(:hover,:focus-visible,[aria-expanded="true"]) .profile-mark {
     transform: translateY(-1px) scale(1.07);
   }
