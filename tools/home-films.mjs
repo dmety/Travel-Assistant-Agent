@@ -1,4 +1,4 @@
-// 开发者共用私有库。浏览器和已部署的 JAR 都不接触 Git 凭据。
+// 公开播放库。浏览器和已部署的 JAR 都不接触 Git 凭据。
 import { filmTools } from './film-tools.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -11,8 +11,8 @@ import { parseArgs } from 'node:util'
 const exec = promisify(execFile)
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const data = resolve(root, process.env.TRAVEL_DATA_DIR || 'data')
-const library = join(data, 'home-films')
-const repo = 'LiChengziaaa/Travel-Assistant-Films.git'
+const library = join(data, 'home-playback')
+const repo = 'LiChengziaaa/Travel-Assistant-Playback.git'
 const https = 'https://github.com/' + repo
 const ssh = 'git@github.com:' + repo
 const env = { ...process.env, GIT_TERMINAL_PROMPT:'0', GCM_INTERACTIVE:'never', GIT_HTTP_LOW_SPEED_LIMIT:'1024', GIT_HTTP_LOW_SPEED_TIME:'20' }
@@ -20,22 +20,22 @@ const env = { ...process.env, GIT_TERMINAL_PROMPT:'0', GCM_INTERACTIVE:'never', 
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[key]
 env.GIT_SSH_COMMAND ??= 'ssh -o BatchMode=yes'
 async function git(cwd, ...args) {
+  // 慢速网络下首次下载可能超过五分钟，停滞的连接仍由 Git 低速检测中止。
+  const transfer = ['clone','fetch','push'].includes(args[0])
   const result = await exec('git', ['-c', 'credential.interactive=false', ...args],
-    { cwd, env, windowsHide:true, timeout:300000 })
+    { cwd, env, windowsHide:true, timeout:transfer ? 1800000 : 300000 })
   return result.stdout.trim()
 }
 
 async function sync() {
   await mkdir(data, { recursive:true })
   const dir = await lstat(library).catch(e => { if (e.code !== 'ENOENT') throw e })
-  if (dir && !dir.isDirectory()) throw Error('请检查 home-films 目录')
+  if (dir && !dir.isDirectory()) throw Error('请检查 home-playback 目录')
   if (!dir || !(await readdir(library)).length) {
-    const origin = await git(root, 'config', '--get', 'remote.origin.url').catch(() => '')
-    const remote = /^(git@github\.com:|ssh:\/\/git@github\.com\/)/.test(origin) ? ssh : https
-    console.log('[首页视频] 首次下载团队影片，请保持联网。下载完成后首页会自动加载轮盘。')
+    console.log('[首页视频] 首次下载公开影片，请保持联网。下载完成后首页会自动加载轮盘。')
     const temp = await mkdtemp(join(data, '.films-download-'))
     try {
-      await git(temp, 'clone', '--depth=1', '--branch', 'main', remote, 'library')
+      await git(temp, 'clone', '--depth=1', '--branch', 'main', https, 'library')
       // 只在下载完成后向后端展示完整片单。
       await rename(join(temp, 'library'), library)
       const count = (await readdir(library)).filter(name => name.endsWith('.mp4')).length
@@ -64,14 +64,12 @@ async function sync() {
   }
 }
 
-// 开发服务器在后台检查，普通构建等待首次拉取。没有私库权限也能正常构建。
+// 开发服务器在后台检查，普通构建等待首次拉取。离线也能正常构建。
 function syncError(e) {
   if (e.code === 'ENOENT' && e.path === 'git') return '未找到 Git，请检查开发终端的 PATH'
   if (!e.code) return e.message
   // 不打印 Git 原始错误，避免回显凭据或本地账号。
-  return '同步未完成。请检查网络，用受邀账号接受私库邀请，并确认本机 Git 使用同一账号。'
-    + '\nhttps://github.com/LiChengziaaa/Travel-Assistant-Films/invitations\n'
-    + '未读取到团队影片时只播放内置背景，轮盘会隐藏'
+  return '公开播放库同步未完成，请检查 GitHub 网络连接和本地分支状态'
 }
 let syncing
 function syncOnce() {
@@ -111,7 +109,7 @@ async function prepare(folder, file, name) {
 }
 
 async function upload(files, {replace, source, drop}) {
-  if (!files.length) throw Error('用法：node tools/home-films.mjs upload 11-洱海.mp4')
+  if (!files.length) throw Error('用法：node tools/home-films.mjs upload --public 11-洱海.mp4')
   if (source !== undefined && (files.length !== 1 || !/^m-[0-9]+$/.test(source)))
     throw Error('--source 仅适用于单个视频，请填写影视飓风素材编号')
   await syncOnce()
@@ -147,7 +145,7 @@ async function upload(files, {replace, source, drop}) {
     await git(stage, 'commit', '-m', '更新首页影片 ' + (drop?.name ?? files.map(f => basename(f)).join('、')))
     if (drop && !(await drop.unchanged())) throw Error('原片仍在变化，等待重新处理')
     await git(stage, 'push', 'origin', 'HEAD:refs/heads/main')
-    console.log('已上传到团队视频库，共 ' + files.length + ' 段')
+    console.log('已上传到公开播放库，共 ' + files.length + ' 段')
   } finally {
     if (existsSync(join(stage, '.git'))) await git(library, 'worktree', 'remove', '--force', stage)
     await rm(temp, { recursive:true, force:true })
@@ -158,10 +156,12 @@ async function upload(files, {replace, source, drop}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const {positionals:[command,...files], values} = parseArgs({
-      options:{replace:{type:'boolean'},source:{type:'string'}}, allowPositionals:true
+      options:{public:{type:'boolean'},replace:{type:'boolean'},source:{type:'string'}}, allowPositionals:true
     })
-    if (command === 'upload') await upload(files, values)
-    else if (command === 'sync') await sync()
+    if (command === 'upload') {
+      if (!values.public) throw Error('播放版将公开供所有人下载，确认后加 --public')
+      await upload(files, values)
+    } else if (command === 'sync') await sync()
     else throw Error('请选择 sync 或 upload')
   } catch (e) {
     console.error('[首页视频] ' + (process.argv[2] === 'sync' ? syncError(e) : e.code === 'ENOENT' ? '缺少命令或文件 ' + e.path :
@@ -170,7 +170,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
 }
 
-const inbox = join(root, '视频自动上传')
+const inbox = join(root, '视频公开上传')
 async function fingerprint(path) {
   const f = await lstat(path)
   if (f.isFile() && f.size > 0) return [f.ino, f.size, f.mtimeMs, f.ctimeMs].join('-')
@@ -192,7 +192,7 @@ async function archive(file, ...parts) {
 export function filmDropScanner() {
   const pending = new Map()
   return async function scan(now = Date.now()) {
-    if (!(await lstat(inbox)).isDirectory()) throw Error('请检查视频自动上传目录')
+    if (!(await lstat(inbox)).isDirectory()) throw Error('请检查视频公开上传目录')
     const items = await readdir(inbox, {withFileTypes:true})
     const names = new Set(items.filter(entry => entry.isFile() && !entry.name.startsWith('.')
       && /\.(mp4|mov)$/i.test(entry.name)).map(entry => entry.name))
@@ -242,6 +242,6 @@ export function startFilmDrop(server) {
     if (!closed) timer = setTimeout(poll, 3000).unref()
   }
   server.once('close', () => { closed = true; clearTimeout(timer) })
-  console.log('[首页视频] 拖入此文件夹即可自动上传到团队私有库：', inbox)
+  console.log('[首页视频] 拖入此文件夹即可自动上传到公开播放库，所有人可下载：', inbox)
   void poll()
 }

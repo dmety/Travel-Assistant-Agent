@@ -24,22 +24,30 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class HomeFilmController {
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,99}");
-    private final Path root;
+    private final Path data;
     private final ObjectMapper mapper;
 
     public HomeFilmController(
             @Value("${travel.data-directory:./data}") String data, ObjectMapper mapper) {
-        this.root = Path.of(data, "home-films");
+        this.data = Path.of(data);
         this.mapper = mapper;
     }
 
     public record Film(String file, String version, boolean poster, boolean thumb, String source) {}
 
-    private boolean exists(String name) {
+    private Path library() {
+        // The initial clone is renamed into place while the server may already be running.
+        Path playback = data.resolve("home-playback");
+        return Files.isDirectory(playback, LinkOption.NOFOLLOW_LINKS)
+                ? playback
+                : data.resolve("home-films");
+    }
+
+    private boolean exists(Path root, String name) {
         return Files.isRegularFile(root.resolve(name), LinkOption.NOFOLLOW_LINKS);
     }
 
-    private Optional<String> version(String file) {
+    private Optional<String> version(Path root, String file) {
         try {
             var info =
                     Files.readAttributes(
@@ -57,10 +65,11 @@ public class HomeFilmController {
 
     @GetMapping("/api/attractions/home-films")
     public ResponseEntity<List<Film>> list() throws IOException {
+        Path root = library();
         List<Film> films = new ArrayList<>();
         if (Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
             JsonNode credits =
-                    exists("credits.json")
+                    exists(root, "credits.json")
                             ? mapper.readTree(root.resolve("credits.json").toFile())
                             : mapper.createObjectNode();
             try (var files = Files.list(root)) {
@@ -75,12 +84,12 @@ public class HomeFilmController {
                     }
                     String id = credits.path(file).asText("");
                     String source = id.matches("m-[0-9]+") ? id : "";
-                    var video = version(file);
+                    var video = version(root, file);
                     if (video.isEmpty()) {
                         continue;
                     }
-                    var poster = version(stem + ".jpg");
-                    var thumb = version(stem + ".thumb.jpg");
+                    var poster = version(root, stem + ".jpg");
+                    var thumb = version(root, stem + ".thumb.jpg");
                     films.add(
                             new Film(
                                     file,
@@ -96,6 +105,7 @@ public class HomeFilmController {
 
     @GetMapping("/api/attractions/home-film")
     public ResponseEntity<FileSystemResource> media(@RequestParam String file) {
+        Path root = library();
         String ext =
                 file.endsWith(".thumb.jpg")
                         ? ".thumb.jpg"
@@ -104,7 +114,9 @@ public class HomeFilmController {
             return ResponseEntity.notFound().build();
         }
         String stem = file.substring(0, file.length() - ext.length());
-        if (!NAME.matcher(stem).matches() || !exists(stem + ".mp4") || !exists(file)) {
+        if (!NAME.matcher(stem).matches()
+                || !exists(root, stem + ".mp4")
+                || !exists(root, file)) {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok()

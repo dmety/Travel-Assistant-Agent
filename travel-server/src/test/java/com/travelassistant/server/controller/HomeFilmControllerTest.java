@@ -13,6 +13,21 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class HomeFilmControllerTest {
     @Test
+    void switchesToPublicPlaybackAfterInitialSync(@TempDir Path data) throws Exception {
+        var controller = new HomeFilmController(data.toString(), new ObjectMapper());
+        Path legacy = Files.createDirectory(data.resolve("home-films"));
+        Files.writeString(legacy.resolve("old.mp4"), "old");
+        assertThat(controller.media("old.mp4").getStatusCode().value()).isEqualTo(200);
+        Path playback = Files.createDirectory(data.resolve("home-playback"));
+        Files.writeString(playback.resolve("new.mp4"), "new");
+        assertThat(controller.list().getBody())
+                .extracting(HomeFilmController.Film::file)
+                .containsExactly("new.mp4");
+        assertThat(controller.media("new.mp4").getStatusCode().value()).isEqualTo(200);
+        assertThat(controller.media("old.mp4").getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
     void tracksFilesAndServesOnlyPlaybackAssets(@TempDir Path data) throws Exception {
         var controller = new HomeFilmController(data.toString(), new ObjectMapper());
         var mvc = MockMvcBuilders.standaloneSetup(controller).build();
