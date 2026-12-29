@@ -8,7 +8,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,22 +26,61 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class HomeFilmController {
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,99}");
-    private final Path root;
+    private final Path data;
     private final ObjectMapper mapper;
 
     public HomeFilmController(
             @Value("${travel.data-directory:./data}") String data, ObjectMapper mapper) {
-        this.root = Path.of(data, "home-films");
+        this.data = Path.of(data);
         this.mapper = mapper;
     }
 
-    public record Film(String file, String version, boolean poster, boolean thumb, String source) {}
+    public record Film(
+            String file,
+            String version,
+            boolean poster,
+            boolean thumb,
+            String source,
+            Map<String, String> variants) {}
 
-    private boolean exists(String name) {
+    private static final List<String> HEIGHTS = List.of("720", "1080");
+
+    // Only accept renditions bound to an existing source. A replacement invalidates its local cache.
+    private Path rendition(Path root, String file, String sourceVersion) {
+        if (version(root, file).isPresent()) {
+            return root.resolve(file);
+        }
+        Path cache = data.resolve("home-renditions");
+        if (root.equals(data.resolve("home-playback"))
+                && Files.isDirectory(cache, LinkOption.NOFOLLOW_LINKS)) {
+            return cache.resolve(sourceVersion + "-" + file);
+        }
+        return root.resolve(file);
+    }
+
+    private Map<String, String> variants(Path root, String stem, String sourceVersion) {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (String height : HEIGHTS) {
+            Path path = rendition(root, stem + "." + height + ".mp4", sourceVersion);
+            version(path.getParent(), path.getFileName().toString())
+                    .ifPresent(value -> result.put(height, sourceVersion + "-" + value));
+        }
+        return result;
+    }
+
+    private Path library() {
+        // The initial clone is renamed into place while the server may already be running.
+        Path playback = data.resolve("home-playback");
+        return Files.isDirectory(playback, LinkOption.NOFOLLOW_LINKS)
+                ? playback
+                : data.resolve("home-films");
+    }
+
+    private boolean exists(Path root, String name) {
         return Files.isRegularFile(root.resolve(name), LinkOption.NOFOLLOW_LINKS);
     }
 
-    private Optional<String> version(String file) {
+    private Optional<String> version(Path root, String file) {
         try {
             var info =
                     Files.readAttributes(
@@ -57,10 +98,11 @@ public class HomeFilmController {
 
     @GetMapping("/api/attractions/home-films")
     public ResponseEntity<List<Film>> list() throws IOException {
+        Path root = library();
         List<Film> films = new ArrayList<>();
         if (Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
             JsonNode credits =
-                    exists("credits.json")
+                    exists(root, "credits.json")
                             ? mapper.readTree(root.resolve("credits.json").toFile())
                             : mapper.createObjectNode();
             try (var files = Files.list(root)) {
@@ -75,19 +117,20 @@ public class HomeFilmController {
                     }
                     String id = credits.path(file).asText("");
                     String source = id.matches("m-[0-9]+") ? id : "";
-                    var video = version(file);
+                    var video = version(root, file);
                     if (video.isEmpty()) {
                         continue;
                     }
-                    var poster = version(stem + ".jpg");
-                    var thumb = version(stem + ".thumb.jpg");
+                    var poster = version(root, stem + ".jpg");
+                    var thumb = version(root, stem + ".thumb.jpg");
                     films.add(
                             new Film(
                                     file,
                                     video.get() + "-" + poster.orElse("") + "-" + thumb.orElse(""),
                                     poster.isPresent(),
                                     thumb.isPresent(),
-                                    source));
+                                    source,
+                                    variants(root, stem, video.get())));
                 }
             }
         }
@@ -96,6 +139,7 @@ public class HomeFilmController {
 
     @GetMapping("/api/attractions/home-film")
     public ResponseEntity<FileSystemResource> media(@RequestParam String file) {
+        Path root = library();
         String ext =
                 file.endsWith(".thumb.jpg")
                         ? ".thumb.jpg"
@@ -104,7 +148,20 @@ public class HomeFilmController {
             return ResponseEntity.notFound().build();
         }
         String stem = file.substring(0, file.length() - ext.length());
-        if (!NAME.matcher(stem).matches() || !exists(stem + ".mp4") || !exists(file)) {
+        int dot = stem.lastIndexOf('.');
+        boolean variant = ext.equals(".mp4") && dot > 0 && HEIGHTS.contains(stem.substring(dot + 1));
+        if (variant) {
+            stem = stem.substring(0, dot);
+        }
+        if (!NAME.matcher(stem).matches()) {
+            return ResponseEntity.notFound().build();
+        }
+        var original = version(root, stem + ".mp4");
+        if (original.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Path path = variant ? rendition(root, file, original.get()) : root.resolve(file);
+        if (version(path.getParent(), path.getFileName().toString()).isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok()
@@ -113,6 +170,6 @@ public class HomeFilmController {
                         ext.equals(".mp4")
                                 ? MediaType.parseMediaType("video/mp4")
                                 : MediaType.IMAGE_JPEG)
-                .body(new FileSystemResource(root.resolve(file)));
+                .body(new FileSystemResource(path));
     }
 }

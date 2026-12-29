@@ -12,14 +12,14 @@ test('两台开发机同步、投稿、同名保护和本地修改保护', t => 
   t.after(() => rmSync(root, {recursive:true, force:true}))
   const remote = join(root, 'mock.git')
   const env = {...process.env, GIT_CONFIG_GLOBAL:join(root,'gitconfig'), GIT_CONFIG_NOSYSTEM:'1',
-    GIT_ALLOW_PROTOCOL:'file', TRAVEL_DATA_DIR:'data', CI:''}
+    GIT_ALLOW_PROTOCOL:'file', TRAVEL_DATA_DIR:'data', TRAVEL_FILMS_SYNC:'', CI:''}
   const run = (cmd, ...args) => execFileSync(cmd, args, {env,cwd:root,stdio:'pipe'})
   const git = (...args) => run('git', ...args)
   git('init','--bare','-b','main',remote)
   git('config','--global','user.name','Test')
   git('config','--global','user.email','test@example.invalid')
   git('config','--global','url.' + remote.replaceAll('\\','/') + '.insteadOf',
-    'https://github.com/LiChengziaaa/Travel-Assistant-Films.git')
+    'https://github.com/LiChengziaaa/Travel-Assistant-Playback.git')
   git('init','-b','main','seed')
   writeFileSync(join(root,'seed','README.md'),'keep')
   git('-C','seed','add','README.md')
@@ -33,24 +33,61 @@ test('两台开发机同步、投稿、同名保护和本地修改保护', t => 
     return (...args) => run(process.execPath,path,...args)
   }
   const a = machine('a'), b = machine('b')
-  a('sync')
+  const legacy = join(root,'a','data','home-films')
+  mkdirSync(legacy,{recursive:true})
+  writeFileSync(join(legacy,'private.mp4'),'private')
+  git('init','-b','main','a')
+  git('-C','a','remote','add','origin','git@github.com:example/project.git')
+  assert.throws(() => a('upload','private.mp4'), /--public/)
+  const absent = remote + '.unavailable'
+  renameSync(remote,absent)
+  assert.throws(() => a('sync'), /公开播放库同步未完成/)
+  renameSync(absent,remote)
+  assert.match(a('sync').toString(), /已下载/)
+  assert.equal(readFileSync(join(legacy,'private.mp4'),'utf8'),'private')
   b('sync')
-  const library = join(root,'b/data/home-films')
+  const library = join(root,'b/data/home-playback')
   assert.equal(readFileSync(join(library,'README.md'),'utf8'),'keep')
   if (['ffmpeg','ffprobe'].every(c => spawnSync(c,['-version']).status === 0)) {
     const clip = '01-山海.mp4'
     run('ffmpeg','-f','lavfi','-i','color=s=320x180:d=0.2','-c:v','libx264',clip)
-    a('upload','--source','m-123',clip)
-    assert.throws(() => a('upload',clip), /--replace/)
+    a('upload','--public','--source','m-123',clip)
+    assert.throws(() => a('upload','--public',clip), /--replace/)
     b('sync')
     for (const file of [clip,'01-山海.jpg','01-山海.thumb.jpg'])
       assert.ok(readFileSync(join(library,file)).length > 0)
     assert.equal(JSON.parse(readFileSync(join(library,'credits.json')))[clip],'m-123')
-    b('upload','--replace',clip)
+    b('upload','--public','--replace',clip)
     assert.deepEqual(JSON.parse(readFileSync(join(library,'credits.json'))),{})
 
-    const inbox = join(root,'a','视频自动上传')
+    // 在隔离库内替换同名原片，验证多档生成、接收和过期版本清理。
+    const large = '03-风景.mp4'
+    run('ffmpeg','-f','lavfi','-i','color=s=3840x2160:d=0.2','-c:v','libx264',large)
+    // 模拟首次同步到仅含原版的旧库，缓存必须独立于 Git 工作区。
+    const original = join(library,large)
+    copyFileSync(join(root,large),original)
+    b('renditions')
+    const cache = join(root,'b/data/home-renditions')
+    assert.equal(readdirSync(cache).filter(n=>n.endsWith('.mp4')).length,2)
+    assert.ok(!readdirSync(library).includes('03-风景.720.mp4'))
+    rmSync(original)
+    a('upload','--public',large)
+    b('sync')
+    for (const size of [720,1080]) {
+      const file = join(library,'03-风景.'+size+'.mp4')
+      assert.equal(run('ffprobe','-v','error','-show_entries','stream=height',
+        '-of','csv=p=0',file).toString().trim(),String(size))
+    }
+    copyFileSync(join(root,clip),join(root,large))
+    a('upload','--public','--replace',large)
+    b('sync')
+    assert.deepEqual(readdirSync(library).filter(n=>n.startsWith('03-') && n.endsWith('.mp4')),[large])
+
+    const inbox = join(root,'a','视频公开上传')
     mkdirSync(inbox)
+    const oldInbox = join(root,'a','视频自动上传')
+    mkdirSync(oldInbox)
+    copyFileSync(join(root,clip),join(oldInbox,'private.mp4'))
     const movie = '02-杭州 西湖.MOV'
     const input = join(inbox,movie)
     const url = pathToFileURL(join(root,'a','tools','home-films.mjs')).href
@@ -81,6 +118,8 @@ test('两台开发机同步、投稿、同名保护和本地修改保护', t => 
     const changed = git('--git-dir',remote,'diff','--name-only','-z','HEAD~1','HEAD').toString()
     assert.deepEqual(changed.split('\0').filter(Boolean).sort(),
       ['02-杭州 西湖.jpg','02-杭州 西湖.mp4','02-杭州 西湖.thumb.jpg'])
+    assert.deepEqual(readdirSync(oldInbox),['private.mp4'])
+    assert.ok(!readdirSync(library).includes('private.mp4'))
     const second = head()
     copyFileSync(join(inbox,'已上传',movie),input)
     scan('await poll(0); await poll(7000)')

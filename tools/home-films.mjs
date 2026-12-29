@@ -1,4 +1,4 @@
-// 开发者共用私有库。浏览器和已部署的 JAR 都不接触 Git 凭据。
+// 公开播放库。浏览器和已部署的 JAR 都不接触 Git 凭据。
 import { filmTools } from './film-tools.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -11,8 +11,8 @@ import { parseArgs } from 'node:util'
 const exec = promisify(execFile)
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const data = resolve(root, process.env.TRAVEL_DATA_DIR || 'data')
-const library = join(data, 'home-films')
-const repo = 'LiChengziaaa/Travel-Assistant-Films.git'
+const library = join(data, 'home-playback')
+const repo = 'LiChengziaaa/Travel-Assistant-Playback.git'
 const https = 'https://github.com/' + repo
 const ssh = 'git@github.com:' + repo
 const env = { ...process.env, GIT_TERMINAL_PROMPT:'0', GCM_INTERACTIVE:'never', GIT_HTTP_LOW_SPEED_LIMIT:'1024', GIT_HTTP_LOW_SPEED_TIME:'20' }
@@ -20,23 +20,26 @@ const env = { ...process.env, GIT_TERMINAL_PROMPT:'0', GCM_INTERACTIVE:'never', 
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[key]
 env.GIT_SSH_COMMAND ??= 'ssh -o BatchMode=yes'
 async function git(cwd, ...args) {
+  // 慢速网络下首次下载可能超过五分钟，停滞的连接仍由 Git 低速检测中止。
+  const transfer = ['clone','fetch','push'].includes(args[0])
   const result = await exec('git', ['-c', 'credential.interactive=false', ...args],
-    { cwd, env, windowsHide:true, timeout:300000 })
+    { cwd, env, windowsHide:true, timeout:transfer ? 1800000 : 300000 })
   return result.stdout.trim()
 }
 
 async function sync() {
   await mkdir(data, { recursive:true })
   const dir = await lstat(library).catch(e => { if (e.code !== 'ENOENT') throw e })
-  if (dir && !dir.isDirectory()) throw Error('请检查 home-films 目录')
+  if (dir && !dir.isDirectory()) throw Error('请检查 home-playback 目录')
   if (!dir || !(await readdir(library)).length) {
-    const origin = await git(root, 'config', '--get', 'remote.origin.url').catch(() => '')
-    const remote = /^(git@github\.com:|ssh:\/\/git@github\.com\/)/.test(origin) ? ssh : https
+    console.log('[首页视频] 首次下载公开影片，请保持联网。下载完成后首页会自动加载轮盘。')
     const temp = await mkdtemp(join(data, '.films-download-'))
     try {
-      await git(temp, 'clone', '--depth=1', '--branch', 'main', remote, 'library')
+      await git(temp, 'clone', '--depth=1', '--branch', 'main', https, 'library')
       // 只在下载完成后向后端展示完整片单。
       await rename(join(temp, 'library'), library)
+      const count = (await readdir(library)).filter(name => name.endsWith('.mp4')).length
+      console.log('[首页视频] 已下载 ' + count + ' 段影片到 ' + library)
     } finally {
       await rm(temp, { recursive:true, force:true })
     }
@@ -61,20 +64,100 @@ async function sync() {
   }
 }
 
-// 开发服务器在后台检查，普通构建等待首次拉取。没有私库权限也能正常构建。
-let syncing
+// 开发服务器在后台检查，普通构建等待首次拉取。离线也能正常构建。
+function syncError(e) {
+  if (e.code === 'ENOENT' && e.path === 'git') return '未找到 Git，请检查开发终端的 PATH'
+  if (!e.code) return e.message
+  // 不打印 Git 原始错误，避免回显凭据或本地账号。
+  return '公开播放库同步未完成，请检查 GitHub 网络连接和本地分支状态'
+}
+let syncing, encoding
 function syncOnce() {
   return syncing ??= sync().finally(() => { syncing = undefined })
 }
 export function refreshFilms() {
   if (process.env.CI || process.env.TRAVEL_FILMS_SYNC === 'off') return
   return syncOnce().catch(e => {
-    console.warn('[首页视频] ' + (e.code ? '同步未完成，请检查网络、Git 登录和私库权限' : e.message)
+    console.warn('[首页视频] ' + syncError(e)
       + '。继续使用本地影片或内置背景。')
+  }).then(() => {
+    return encoding ??= backfill().catch(() => {
+      console.warn('[首页视频] 本地小尺寸播放版未完全生成，保留可用画质，下次同步时重试')
+    }).finally(() => { encoding = undefined })
   })
 }
 
 class InvalidFilm extends Error {}
+
+// 旧库缺少小尺寸播放版时，单独缓存，避免修改开发者的 Git 工作区。
+const cache = join(data, 'home-renditions')
+const levels = [720,1080]
+const rendition = (name, height) => name.slice(0,-4) + '.' + height + '.mp4'
+
+async function encode(input, dir, heights) {
+  const {ffmpeg,ffprobe} = await filmTools()
+  const {stdout} = await exec(ffprobe, ['-v','error','-select_streams','v:0',
+    '-show_entries','stream=width,height','-of','json',input])
+  const {width,height} = JSON.parse(stdout).streams[0]
+  const results = []
+  for (const h of heights) {
+    if (Math.max(width,height) <= h*16/9 && Math.min(width,height) <= h) continue
+    const output = rendition(basename(input),h)
+    const rate = h===720 ? 3000 : 6000
+    const scale = width>=height ? (h*16/9)+':'+h : h+':'+(h*16/9)
+    await exec(ffmpeg, ['-nostdin','-v','error','-xerror','-n','-threads','2','-i',input,
+      '-map','0:v:0','-an','-map_metadata','-1','-map_chapters','-1','-filter_threads','2',
+      '-vf','scale='+scale+':force_original_aspect_ratio=decrease:force_divisible_by=2',
+      '-fpsmax','30','-c:v','libx264','-threads','3','-preset','veryfast','-crf','20',
+      '-maxrate',rate+'k','-bufsize',(rate*2)+'k','-pix_fmt','yuv420p','-g','60',
+      '-movflags','+faststart',join(dir,output)])
+    if ((await stat(join(dir,output))).size >= 100 * 1024 ** 2) throw new InvalidFilm('播放版超过 100 MiB，请缩短视频')
+    results.push(output)
+  }
+  return results
+}
+
+async function versionOf(path) {
+  const info = await lstat(path,{bigint:true})
+  return info.isFile() ? info.size+'-'+info.mtimeMs : ''
+}
+
+// Do not repeatedly probe native small clips on every two-minute refresh.
+const nativeSizes = new Map()
+async function backfill() {
+  if (!(await lstat(library).catch(()=>null))?.isDirectory()) return
+  const files = (await readdir(library)).filter(name=>/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,99}\.mp4$/u.test(name))
+  const failed = []
+  for (const name of files) {
+    const input = join(library,name)
+    const version = await versionOf(input)
+    if (!version) continue
+    const prefix = version+'-'
+    const missing = levels.filter(h=>nativeSizes.get(name+':'+h)!==version &&
+      !existsSync(join(library,rendition(name,h))) &&
+      !existsSync(join(cache,prefix+rendition(name,h))))
+    if (!missing.length) continue
+    await mkdir(cache,{recursive:true})
+    if (!(await lstat(cache)).isDirectory()) throw Error('请检查 home-renditions 目录')
+    // If the tool itself is unavailable, don't retry the download for every clip.
+    await filmTools()
+    const temp = await mkdtemp(join(cache,'.encode-'))
+    try {
+      const outputs = await encode(input,temp,missing)
+      if (await versionOf(input)!==version) continue
+      for (const file of outputs) await rename(join(temp,file),join(cache,prefix+file))
+      for (const h of missing) {
+        if (!outputs.includes(rendition(name,h))) nativeSizes.set(name+':'+h,version)
+      }
+      if (outputs.length) console.log('[首页视频] 已补齐',name,outputs.length,'个播放版')
+    } catch {
+      failed.push(name)
+    } finally {
+      await rm(temp,{recursive:true,force:true})
+    }
+  }
+  if (failed.length) throw Error('未能生成小尺寸播放版：'+failed.join('、'))
+}
 
 async function prepare(folder, file, name) {
   if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,99}\.mp4$/u.test(name))
@@ -96,11 +179,12 @@ async function prepare(folder, file, name) {
   for (const [index, width] of [[1,1920],[2,320]]) {
     await ffmpeg('-i',name,'-frames:v','1','-vf','scale=min(iw\\,' + width + '):-2','-q:v','2',files[index])
   }
+  files.push(...await encode(join(folder,name),folder,levels))
   return files
 }
 
 async function upload(files, {replace, source, drop}) {
-  if (!files.length) throw Error('用法：node tools/home-films.mjs upload 11-洱海.mp4')
+  if (!files.length) throw Error('用法：node tools/home-films.mjs upload --public 11-洱海.mp4')
   if (source !== undefined && (files.length !== 1 || !/^m-[0-9]+$/.test(source)))
     throw Error('--source 仅适用于单个视频，请填写影视飓风素材编号')
   await syncOnce()
@@ -123,7 +207,14 @@ async function upload(files, {replace, source, drop}) {
       const name = drop?.name ?? basename(file)
       if (!replace && await git(stage, 'ls-files', '--', ':(icase,literal)' + name))
         throw new InvalidFilm(drop ? '已有同名视频，请改名' : '已有同名视频，确认替换时加 --replace')
-      assets.push(...await prepare(stage, file, name))
+      const prepared = await prepare(stage, file, name)
+      if (replace) {
+        for (const height of levels) {
+          const old = rendition(name,height)
+          if (!prepared.includes(old)) await git(stage,'rm','--cached','--ignore-unmatch','--',old)
+        }
+      }
+      assets.push(...prepared)
       if (source) credits[name] = source
       else delete credits[name]
     }
@@ -136,7 +227,7 @@ async function upload(files, {replace, source, drop}) {
     await git(stage, 'commit', '-m', '更新首页影片 ' + (drop?.name ?? files.map(f => basename(f)).join('、')))
     if (drop && !(await drop.unchanged())) throw Error('原片仍在变化，等待重新处理')
     await git(stage, 'push', 'origin', 'HEAD:refs/heads/main')
-    console.log('已上传到团队视频库，共 ' + files.length + ' 段')
+    console.log('已上传到公开播放库，共 ' + files.length + ' 段')
   } finally {
     if (existsSync(join(stage, '.git'))) await git(library, 'worktree', 'remove', '--force', stage)
     await rm(temp, { recursive:true, force:true })
@@ -147,19 +238,24 @@ async function upload(files, {replace, source, drop}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const {positionals:[command,...files], values} = parseArgs({
-      options:{replace:{type:'boolean'},source:{type:'string'}}, allowPositionals:true
+      options:{public:{type:'boolean'},replace:{type:'boolean'},source:{type:'string'}}, allowPositionals:true
     })
-    if (command === 'upload') await upload(files, values)
-    else if (command === 'sync') await sync()
-    else throw Error('请选择 sync 或 upload')
+    if (command === 'upload') {
+      if (!values.public) throw Error('播放版将公开供所有人下载，确认后加 --public')
+      await upload(files, values)
+    } else if (command === 'sync') {
+      await sync()
+      await backfill()
+    } else if (command === 'renditions') await backfill()
+    else throw Error('请选择 sync、renditions 或 upload')
   } catch (e) {
-    console.error('[首页视频] ' + (e.code === 'ENOENT' ? '缺少命令或文件 ' + e.path :
+    console.error('[首页视频] ' + (process.argv[2] === 'sync' ? syncError(e) : e.code === 'ENOENT' ? '缺少命令或文件 ' + e.path :
       e.code ? '操作未完成，请检查 Git 权限、网络、影片格式及远端更新。' : e.message))
     process.exitCode = 1
   }
 }
 
-const inbox = join(root, '视频自动上传')
+const inbox = join(root, '视频公开上传')
 async function fingerprint(path) {
   const f = await lstat(path)
   if (f.isFile() && f.size > 0) return [f.ino, f.size, f.mtimeMs, f.ctimeMs].join('-')
@@ -181,7 +277,7 @@ async function archive(file, ...parts) {
 export function filmDropScanner() {
   const pending = new Map()
   return async function scan(now = Date.now()) {
-    if (!(await lstat(inbox)).isDirectory()) throw Error('请检查视频自动上传目录')
+    if (!(await lstat(inbox)).isDirectory()) throw Error('请检查视频公开上传目录')
     const items = await readdir(inbox, {withFileTypes:true})
     const names = new Set(items.filter(entry => entry.isFile() && !entry.name.startsWith('.')
       && /\.(mp4|mov)$/i.test(entry.name)).map(entry => entry.name))
@@ -231,6 +327,6 @@ export function startFilmDrop(server) {
     if (!closed) timer = setTimeout(poll, 3000).unref()
   }
   server.once('close', () => { closed = true; clearTimeout(timer) })
-  console.log('[首页视频] 拖入此文件夹即可自动上传到团队私有库：', inbox)
+  console.log('[首页视频] 拖入此文件夹即可自动上传到公开播放库，所有人可下载：', inbox)
   void poll()
 }

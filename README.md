@@ -57,22 +57,33 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persist
 
 ## 首页视频库
 
-开发者只需拉取项目的 [LI 分支](https://github.com/dmety/Travel-Assistant-Agent/tree/LI)，按上方快速开始构建。首次使用请接受[团队视频库](https://github.com/LiChengziaaa/Travel-Assistant-Films)邀请，使用自己已登录的 Git 账号。构建和前端开发服务会自动拉取影片，无需另外克隆视频库、配置令牌或复制文件。首批 10 段 4K 播放版下载约 286 MiB。
+拉取 [LI 分支](https://github.com/dmety/Travel-Assistant-Agent/tree/LI)，按上方快速开始构建。首次构建或启动前端开发服务时，Git 通过 HTTPS 自动下载[公开播放库](https://github.com/LiChengziaaa/Travel-Assistant-Playback)，无需接受邀请、登录 GitHub 或手动复制文件。首批 10 段静音 4K 播放版及配图约 286 MiB。
 
-- 前端开发和预览服务每 2 分钟同步一次。首页每 5 秒读取本地片单，切回页面也会刷新。单独运行的 JAR 读取本地文件，下次构建会更新影片，也可随时在项目根目录运行 `node tools/home-films.mjs sync`。
-- 离线或没有权限时保留本地影片。没有影片时显示「云海日出」（[Mikhail Nilov / Pexels](https://www.pexels.com/video/sun-peeking-through-the-mountain-top-8415207/)）。CI 默认跳过同步，本机可设置 `TRAVEL_FILMS_SYNC=off` 关闭自动同步。
-- 视频库在 `data/home-films/`，独立于项目 Git。若自定义 `TRAVEL_DATA_DIR`，请让前后端使用同一绝对路径。已有非 Git 目录、未提交修改或分支冲突时，工具保留现场。手动整理前请先备份。
+- 首页和登录页按窗口实际像素和设备能力选用原版、1080p 或 720p。首页持续掉帧时会在原进度降档，刷新页面后重新评估。播放接近片尾时只预载下一段，后台标签页会暂停。
+- 旧影片缺少低分辨率版本时，首次同步会在本机用 FFmpeg 补齐。原始 10 段需额外约 78 MiB，生成期间会占用部分 CPU。开发和预览服务在后台处理，普通构建等待处理结束。缓存位于 `data/home-renditions/`，不写入公开库。已有播放库时也可以运行 `node tools/home-films.mjs renditions` 离线补齐（需本机已有 FFmpeg 和 ffprobe）。
+- 开发和预览服务每 2 分钟同步一次。首页每 5 秒读取本地片单，切回页面也会刷新。下载期间可先看内置背景，至少两段影片就绪后会显示轮盘。
+- 播放库独立存放在 `data/home-playback/`。首次下载完成前，后端仍可读取已有的 `data/home-films/`。两个目录不会合并，旧库不会被自动上传。
+- 离线时保留本地影片，无影片时播放「云海日出」（[Mikhail Nilov / Pexels](https://www.pexels.com/video/sun-peeking-through-the-mountain-top-8415207/)）。CI 默认跳过同步，本机可设置 `TRAVEL_FILMS_SYNC=off` 关闭自动同步和投递。
+- 单独的 JAR 不含播放库。换机器部署时，在项目根目录同步播放库，或把 `home-playback/` 中的播放文件和署名一同复制到目标数据目录。复制旧片库后，在目标机器上重新生成本地播放版。后端运行时无需连接 GitHub。
 
-### 拖入视频自动上传
+### 只看到云海日出，没有轮盘
 
-首次使用请接受视频库写权限邀请。正常启动前端开发或预览服务后，把 MP4 或 MOV 拖进项目根目录的 [视频自动上传](./视频自动上传/) 文件夹。可以一次放多段，服务关闭时放入的文件会在下次启动时处理。单独运行 JAR、构建或 CI 时不会自动上传。
+更新到最新的 LI 分支，重新构建并重启后端和前端。确认 Git 可访问 GitHub，等待首次下载完成。也可在项目根目录运行 `node tools/home-films.mjs sync` 立即同步。若[本地片单](http://127.0.0.1:8080/api/attractions/home-films)返回 `[]`，检查前后端是否从同一个项目读取数据。自定义 `TRAVEL_DATA_DIR` 时请使用同一绝对路径。
 
-- 首次上传会优先使用本机可用的 FFmpeg 和 ffprobe。缺少的工具会自动从 [ffmpeg-static 固定版本](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) 下载，校验 SHA-256 后放入当前用户的缓存。无需管理员权限或修改 PATH。macOS 和 Linux 支持 x64 与 ARM64，Windows 使用 x64 版本。首次下载需要能访问 GitHub，失败会保留原片并重试。只观看或同步不会下载工具。
-- 只扫描文件夹第一层。建议按 `11-洱海.mp4` 命名，支持 H.264 和 H.265。文件稳定至少 6 秒后，工具生成静音 H.264 MP4、封面和轮播缩略图。每段播放版须小于 100 MiB。
-- 成功后原片移到本机的 `已上传`。团队私有库仅接收播放版和配图，其他开发机通常在两分钟内同步。运行中站点的访客能播放这些影片。
+### 拖入视频公开上传
+
+**任何人都能下载公开的播放版。** 仅向[视频公开上传](./视频公开上传/)投递可以公开分发的 MP4 或 MOV。上传需要播放库写权限和本机 Git 登录。旧的 `视频自动上传/` 目录已停用，不会迁移其中的文件。
+
+需要上传的开发者请用受邀的 GitHub 账号打开[写入邀请](https://github.com/LiChengziaaa/Travel-Assistant-Playback/invitations)。如果显示 404，先核对浏览器右上角的 GitHub 用户名，再从该账号收到的邀请邮件进入。只看视频请直接启动项目。
+
+前端开发或预览服务启动后自动处理投递文件。可以一次放多段，服务关闭时放入的文件会在下次启动时处理。单独运行 JAR、构建或 CI 时不会自动上传。
+
+- 上传或补齐播放版会优先使用本机可用的 FFmpeg 和 ffprobe。缺少的工具会自动从 [ffmpeg-static 固定版本](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) 下载，校验 SHA-256 后放入当前用户的缓存。无需管理员权限或修改 PATH。macOS 和 Linux 支持 x64 与 ARM64，Windows 使用 x64 版本。首次下载需要能访问 GitHub，失败会保留原片并重试。只浏览已部署的网站无需下载工具。
+- 只扫描文件夹第一层。建议按 `11-洱海.mp4` 命名，支持 H.264 和 H.265。文件稳定至少 6 秒后，工具生成静音 H.264 MP4、封面和轮播缩略图。对分辨率较高的视频，还会按需生成同名的 `.1080.mp4` 和 `.720.mp4` 文件，连同主片一起上传。低分辨率素材不会被放大。每个文件须小于 100 MiB。
+- 成功后原片移到本机的 `已上传`。公开播放库仅接收播放版和配图，其他开发机通常在两分钟内同步。运行中站点的访客能播放这些影片。
 - 重名、格式不支持或成片过大时，原片移到 `需处理` 下对应的原因目录。修正后拖回顶层即可。断网或暂时无法上传时保留原片，每两分钟重试。排查时查看前端终端提示。
 
-如需主动替换同名视频，使用 `node tools/home-films.mjs upload --replace "11-洱海.mp4"`。带影视飓风署名的成片可放在投递文件夹外，用 `node tools/home-films.mjs upload --source m-12345 "11-洱海.mp4"` 指定实际素材编号。替换时省略 `--source` 会清除旧署名。账号资料和下载凭据请留在库外。
+如需主动替换同名视频，使用 `node tools/home-films.mjs upload --public --replace "11-洱海.mp4"`。带影视飓风署名的成片可放在投递文件夹外，用 `node tools/home-films.mjs upload --public --source m-12345 "11-洱海.mp4"` 指定实际素材编号。替换时省略 `--source` 会清除旧署名。账号资料和下载凭据请留在库外。
 
 ## 开发检查
 
