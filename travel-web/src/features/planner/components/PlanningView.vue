@@ -3,11 +3,12 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { plannerUi as ui, navigate, notify } from '../../../stores/planner.js'
 import { request } from '../../../services/http.js'
 import { useTheme } from '../../../composables/useTheme.js'
-import { recommendPlace, planTrip, send } from '../actions.js'
+import { recommendPlace, send } from '../actions.js'
 import { highlights, ideas, findSpots, guideKey, localAlbums, scenicImage, shortCity } from '../discovery.js'
 import { useLocalAlbums } from '../useLocalAlbums.js'
 import HomeBrand from '../../../views/home/HomeBrand.vue'
 import AccountMenu from '../../../components/AccountMenu.vue'
+import QuickTripDays from './QuickTripDays.vue'
 import ConversationPanel from './ConversationPanel.vue'
 import MapStage from './MapStage.vue'
 import DayStrip from './DayStrip.vue'
@@ -116,13 +117,22 @@ const spots = computed(() => {
 })
 const cityView = computed(()=>ui.board==='city' ||
   (ui.board==='search' && found.value.length && found.value.every(p=>p.city===ui.browseCity)))
+const daysOpen = ref(false)
+const daysToggle = ref()
+watch(() => [ui.board,ui.activeView,ui.browseCity], () => { daysOpen.value=false })
+function closeDays() {
+  daysOpen.value=false
+  daysToggle.value?.focus()
+}
 const frame = ref(0)
-const sceneLabels = {黄山:'HUANGSHAN',杭州:'HANGZHOU',丽江:'LIJIANG',桂林:'GUILIN'}
+const sceneLabels = {黄山:'HUANGSHAN',杭州:'HANGZHOU',丽江:'LIJIANG',桂林:'GUILIN',
+  武汉:'WUHAN',北京:'BEIJING',上海:'SHANGHAI',成都:'CHENGDU',深圳:'SHENZHEN'}
 watch(()=>[ui.board,ui.browseCity,tag.value,ui.draftCity],()=>{ frame.value=0 })
 const scenes = computed(()=>{
-  if(!planning.value || tag.value) return []
-  const pool = ui.board==='popular' ? highlights.filter(p=>['黄山','杭州','丽江','桂林'].includes(p.city))
-    : cityView.value ? spots.value : []
+  if (!planning.value) return []
+  const featured = ui.board==='popular' && !tag.value
+  const pool = featured ? highlights.filter(p=>['黄山','杭州','丽江','桂林'].includes(p.city))
+    : ui.board==='popular' || cityView.value ? spots.value : []
   return pool.filter(p=>widePicture(p) && !broken.value.has(picture(p))).slice(0,5)
 })
 const scene = computed(()=>scenes.value[frame.value] || scenes.value[0])
@@ -290,6 +300,7 @@ function planWishes() {
 function shortcut(e) {
   if (ui.saveOpen || ui.drawer) return
   if (document.querySelector('.guide dialog[open]')) return
+  if (e.key==='Escape' && daysOpen.value && !ui.chatOpen && !rail.value) return closeDays()
   if (e.key==='Escape') { suggestions.value=false; if(wide.value) toggleWide(); rail.value=false; ui.chatOpen=false }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') {
     e.preventDefault(); rail.value=window.innerWidth<=1040; ui.chatOpen=false
@@ -380,15 +391,15 @@ onUnmounted(()=>window.removeEventListener('keydown',shortcut))
     </nav>
     <div v-show="!planning" class="desk-tools"><slot/></div>
     <div v-show="planning" ref="scroll" class="desk-content" :class="{mapping:ui.board==='map'}">
-      <section v-if="scene" class="journey" aria-label="目的地风景">
+      <section v-if="scene" class="journey" aria-label="目的地风景" @keydown.left.prevent="turn(-1)" @keydown.right.prevent="turn(1)">
         <Transition name="landscape">
         <img :key="picture(scene)" :src="picture(scene)" alt="" :style="{objectPosition:scene.position}"
           @error="broken.add($event.target.getAttribute('src'))">
         </Transition>
         <button class="scene-link" @touchstart.passive="beginSwipe" @touchend="endSwipe"
           @click="ui.board==='popular'?changeDesk(()=>browse(scene.city)):explore(scene,true)">
-          <span :key="key(scene)" class="scene-copy">
-          <span class="scene-kicker">{{ ui.board==='popular' ? '目的地精选' : scene.city }} <i/> {{ ui.board==='popular' ? sceneLabels[scene.city] : scene.tag }}</span>
+          <span :key="key(scene)" class="scene-copy" aria-live="polite">
+          <span class="scene-kicker">{{ ui.board==='popular' ? tag || '目的地精选' : scene.city }} <i/> {{ ui.board==='popular' ? sceneLabels[scene.city] : scene.tag }}</span>
           <span class="scene-title"><strong>{{ ui.board==='popular'?scene.city:scene.name }}</strong></span>
           <span v-if="scene.file" class="scene-caption">{{ scene.description }}</span>
           <span class="scene-go">{{ ui.board==='popular'?'探索'+scene.city:'查看景点' }}<svg class="ico"><use href="#desk-arrow"/></svg></span>
@@ -412,14 +423,18 @@ onUnmounted(()=>window.removeEventListener('keydown',shortcut))
 
         </div>
         <nav v-if="ui.board==='popular'" class="theme-line" aria-label="按主题筛选">
-          <button v-for="t in ['',...tags]" :key="t" :aria-pressed="tag===t" @click="tag!==t && changeDesk(()=>show('popular',t))">{{ t || '全部' }}</button>
+          <button v-for="t in ['',...tags]" :key="t" :aria-pressed="tag===t" @click="tag=t">{{ t || '全部' }}</button>
         </nav>
         <div v-if="ui.board==='map'" class="map-options">
           <button v-if="ui.draft" class="desk-flat" @click="ui.collapsed=!ui.collapsed">{{ui.collapsed?'展开行程':'收起行程'}}</button>
           <button class="desk-flat" @click="toggleWide">{{wide?'退出大图':'放大地图'}}</button>
           <button class="desk-flat" @click="show(ui.draft?'draft':'popular')">返回{{ ui.draft?'计划':'发现' }}</button>
         </div>
-        <button v-else-if="cityView" class="desk-red" :disabled="ui.busy" @click="planTrip({city:ui.browseCity,days:1})">规划行程</button>
+        <button v-else-if="cityView" ref="daysToggle" class="desk-red" :aria-expanded="daysOpen"
+          aria-controls="city-days" @click="daysOpen=!daysOpen">
+          {{daysOpen?'收起':'规划行程'}}
+          <svg class="days-chevron" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        </button>
         <button v-else-if="ui.board==='ideas'" class="desk-flat" @click="show('popular')">全国精选</button>
         <button v-else-if="ui.board==='wish' && !wishes.length" class="pick-idea" @click="show('popular')">发现灵感 ↗</button>
         <button v-else-if="ui.board==='wish' && wishes.length" class="desk-red" :disabled="ui.busy" @click="planWishes">规划{{wishCity || '收藏'}}行程 ↗</button>
@@ -430,6 +445,10 @@ onUnmounted(()=>window.removeEventListener('keydown',shortcut))
           <button title="列表" aria-label="列表" :aria-pressed="list" @click="!list && changeDesk(()=>list=true)"><svg class="ico"><use href="#i-list"/></svg></button>
           <button title="地图视图" aria-label="地图视图" @click="show('map')"><svg class="ico"><use href="#i-map"/></svg></button>
         </div>
+      </div>
+      <div v-if="cityView" v-show="daysOpen" id="city-days" class="city-days">
+        <span>选天数，生成{{ui.browseCity}}行程</span>
+        <QuickTripDays :city="ui.browseCity"/>
       </div>
       <template v-if="isGallery">
         <nav v-if="ui.board==='wish' && wishCities.length>1" class="wish-filter" aria-label="按收藏城市筛选">
@@ -491,6 +510,6 @@ onUnmounted(()=>window.removeEventListener('keydown',shortcut))
       </div>
     </div>
   </section>
-  <ConversationPanel @visit="visitRecommendation" @preview="previewPoint" :destination="scene?.city || (ui.board==='guide' ? ui.guide?.place.city : ui.board==='wish' ? wishCity : '')"/>
+  <ConversationPanel :choosing-days="planning && cityView && daysOpen" @visit="visitRecommendation" @preview="previewPoint" :destination="scene?.city || (cityView ? ui.browseCity : ui.board==='guide' ? ui.guide?.place.city : ui.board==='wish' ? wishCity : '')"/>
 </section>
 </template>

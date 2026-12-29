@@ -1,11 +1,7 @@
 import { ref, shallowRef, watch, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { request } from '../../services/http.js';
 import { plannerUi as ui, notify } from '../../stores/planner.js';
-export function numberedDays(draft,day=0) {
-  let number=0;
-  return (draft?.dailySchedules || []).map(d=>({...d,items:(d.items || []).map(item=>({...item,day:d.dayIndex,number:++number}))}))
-    .filter(d=>!day || d.dayIndex===day);
-}
+import { numberedDays } from './routeDays.js'
 export function usePlannerMap() {
   const map=shallowRef(null), live=ref(false), note=ref('正在加载地图…'), scenicOn=ref(true), scenic=ref([]);
   const amap=ref(null);

@@ -1,11 +1,12 @@
 <script setup>
 import { ref, computed, onUnmounted, watch, nextTick } from 'vue';
 import { plannerUi, notify, navigate } from '../../../stores/planner.js';
-import { send as sendRequest, clearPlanning, editPlan } from '../actions.js'
+import { askWeather, send as sendRequest, clearPlanning, editPlan } from '../actions.js'
 import ReplyText from './ReplyText.vue'
 import AgentCard from './AgentCard.vue'
+import QuickTripDays from './QuickTripDays.vue'
 import TripQuestions from './TripQuestions.vue'
-const props = defineProps({ destination: String })
+const props = defineProps({ destination: String, choosingDays:Boolean })
 defineEmits(['preview','visit'])
 const guide = computed(() => plannerUi.board==='guide' ? plannerUi.guide : null)
 const picks = computed(() => guide.value?.items.filter(item=>item.name && item.image).slice(0,3) || [])
@@ -14,11 +15,12 @@ function openBoard(board) {
   plannerUi.board=board
   plannerUi.chatOpen=false
 }
+const quickCity = computed(() => ['popular','city','search'].includes(plannerUi.board) ? props.destination : '')
 const quick = computed(() => {
   const city = props.destination || plannerUi.draftCity || plannerUi.city
   return [
     ['pin', city ? city+'有哪些值得去的地方？' : '有哪些适合散步的古城？'],
-    ['route', (city || '杭州')+'两日游，想走得悠闲一点'],
+    ...(props.choosingDays ? [['bowl',city+'有什么当地美食？']] : quickCity.value ? [] : [['route', (city || '杭州')+'两日游，想走得悠闲一点']]),
     ['map', '周末去哪儿好？']
   ]
 })
@@ -35,7 +37,8 @@ function askAbout(subject) {
 }
 function askCity(subject, city) {
   topic.value = ''
-  send(city + (subject === '天气' ? '天气怎么样？' : subject + '推荐'))
+  if (subject === '天气') return askWeather(city)
+  send(city + subject + '推荐')
 }
 function reset() {
   if ((!plannerUi.messages.length && !plannerUi.draft) || window.confirm('开始新对话？当前对话和未保存的草案将清空。')) {
@@ -99,9 +102,12 @@ onUnmounted(() => { recognition?.abort(); });
         <path class="flight-line" d="M8 76C46 79 102 22 132 45S108 80 113 57S174 75 234 25" stroke="currentColor" stroke-dasharray="3 5" stroke-linecap="round" stroke-width="1.4" fill="none"/>
         <g fill="var(--forest)"><path d="M215 19 262 5 240 46 235 28 253 12 231 25Z"/><path d="M234 32 235 42 239 37Z"/></g>
       </svg>
-      <h2 v-if="!guide">这次，想去哪儿？</h2>
+      <h2 v-if="choosingDays && quickCity">{{quickCity}}，怎么玩？</h2>
+      <h2 v-else-if="quickCity">在<span :key="quickCity" class="trip-city">{{quickCity}}</span>，玩几天？</h2>
+      <h2 v-else-if="!guide">这次，想去哪儿？</h2>
       <h2 v-else>{{guide.place.name}}，怎么玩？</h2>
       <template v-if="!guide">
+      <QuickTripDays v-if="quickCity && !choosingDays" :city="quickCity"/>
       <button v-for="[icon,q] in quick" :key="q" :disabled="plannerUi.busy" @click="send(q)">
         <svg class="ico" aria-hidden="true"><use :href="'#i-'+icon"/></svg>{{ q }}
         <svg class="ico arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
@@ -117,7 +123,8 @@ onUnmounted(() => { recognition?.abort(); });
         <ReplyText :text="m.text"/>
         <template v-for="(c,j) in m.cards || []" :key="j">
           <button v-if="c.type==='requirements' && i===plannerUi.messages.length-1" class="open-plan" :disabled="plannerUi.busy" @click="editPlan(c.data)">补充出行条件 →</button>
-          <AgentCard v-else-if="c.type!=='requirements' && !(c.intent==='PLAN_DRAFT' && plannerUi.draft)" :card="c" @visit="$emit('visit',$event)"/>
+          <button v-else-if="c.type==='weather_retry' && i===plannerUi.messages.length-1" class="open-plan" :disabled="plannerUi.busy" @click="askWeather(c.data.city)">重新查询天气 ↗</button>
+          <AgentCard v-else-if="c.type!=='requirements' && c.type!=='weather_retry' && !(c.intent==='PLAN_DRAFT' && plannerUi.draft)" :card="c" @visit="$emit('visit',$event)"/>
         </template>
         <button v-if="i === plannerUi.messages.length-1 && m.text?.includes('回复‘确认开始规划’即可')" class="chip" :disabled="plannerUi.busy" @click="send('确认开始规划')">确认开始规划</button>
         <div v-if="m.disclaimers?.length" class="wx-tip">{{ [...new Set(m.disclaimers)].map(c=>disclaimerText[c]).filter(Boolean).join('；') }}</div></div>
@@ -181,6 +188,13 @@ onUnmounted(() => { recognition?.abort(); });
 .desk-welcome h2{font:600 25px/1.5 var(--serif);text-align:center;letter-spacing:.055em;margin:4px 0 clamp(20px,4dvh,42px)}
 .desk-welcome button{min-height:52px;padding:10px 3px;gap:10px;justify-content:flex-start;border-top:1px solid var(--line);line-height:1.6;font-size:14px}
 .desk-welcome button:last-child{border-bottom:1px solid var(--line)}
+.trip-city{color:var(--forest);margin-inline:.12em;display:inline-block}
+.desk-welcome:has(.quick-length) h2{margin-bottom:18px}
+.desk-welcome .quick-length{margin-bottom:22px}
+@media(prefers-reduced-motion:no-preference){
+  .trip-city{animation:city-in .34s var(--ease)}
+  @keyframes city-in{from{opacity:.25;transform:translateY(5px)}}
+}
 .desk-welcome .ico{font-size:17px;color:var(--forest)}
 .desk-welcome .arrow{margin-left:auto;font-size:14px;color:var(--sub)}
 .desk-welcome button:hover{color:var(--forest)}

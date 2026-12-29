@@ -35,7 +35,7 @@ import { http, request } from '../../../services/http.js'
 import { plannerUi as ui } from '../../../stores/planner.js'
 
 const props = defineProps({ city: String, points: Array, scenicOn: Boolean })
-const emit = defineEmits(['scenic', 'note', 'route'])
+const emit = defineEmits(['scenic', 'note', 'route', 'unavailable'])
 const canvas = ref(null)
 const frame = shallowRef(null)
 const loading = ref(false)
@@ -287,6 +287,10 @@ const info = computed(() => {
   return '高德地图 · ' + city.value + (missing ? ' · ' + missing + ' 处未定位' : routePins.value.length > 1 ? ' · 顺序连线，非导航' : '')
 })
 watch(info, text => emit('note', text), { immediate: true })
+// 已有底图时保留上一次成功结果。首次加载失败则由外层展示路线示意图。
+watch(() => failed.value && !frame.value, unavailable => {
+  if (unavailable) emit('unavailable')
+})
 onMounted(() => {
   observer = new ResizeObserver(() => {
     if (!canvas.value.clientWidth || !canvas.value.clientHeight) return

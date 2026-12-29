@@ -1,11 +1,30 @@
-const originalOrder = new WeakMap()
+const orders = new WeakMap()
 
-// 支持退回初始顺序，返回后继续沿用原攻略与导出逻辑。
-export function moveStop(draft, day, from, to) {
-  if (!originalOrder.has(day)) originalOrder.set(day, day.items.slice())
+// 每日独立记录逆向移动。回到原路线后丢弃历史，保留原攻略和导出能力。
+function applyMove(draft, day, from, to, state) {
   day.items.splice(to, 0, day.items.splice(from, 1)[0])
-  day.reordered = day.items.some((item, i) => item !== originalOrder.get(day)[i])
+  day.reordered = day.items.some((item, i) => item !== state.original[i])
   draft.reordered = draft.dailySchedules.some(d => d.reordered)
+  if (!day.reordered) orders.delete(day)
+}
+
+export function moveStop(draft, day, from, to) {
+  if (from === to || !day.items[from] || !day.items[to]) return
+  const state = orders.get(day) || {original:day.items.slice(), history:[]}
+  state.history.push({from:to, to:from})
+  orders.set(day, state)
+  applyMove(draft, day, from, to, state)
+}
+
+export function canUndoStop(day) {
+  return !!day.reordered && !!orders.get(day)?.history.length
+}
+
+export function undoStop(draft, day) {
+  if (!canUndoStop(day)) return
+  const state = orders.get(day)
+  const {from,to} = state.history.pop()
+  applyMove(draft, day, from, to, state)
 }
 
 // 后端按原路线重新生成时间段。调整过的日期只采用已核对的景点，不沿用旧交通与时间估算。
