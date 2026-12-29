@@ -1,3 +1,4 @@
+import { forecastReply, intakeHeader, intakeWeather } from './assistantWeather.js';
 import { scheduleOrder } from './scheduleOrder.js';
 import { http, request } from '../../services/http.js';
 import { plannerUi as ui, notify, navigate } from '../../stores/planner.js';
@@ -23,7 +24,8 @@ function draftFrom(env) {
 }
 function addReply(reply,cards=[],disclaimers=[]) {
   ui.messages.push({role:'assistant',text:reply || '',cards,disclaimers});
-  remember('assistant',reply);
+  const forecast=cards.find(c=>c.type==='weather')?.data;
+  remember('assistant',reply || (forecast ? '已展示'+forecast.city+'逐日天气预报。' : ''));
   for (const c of cards) {
     if (c.type === 'map_action') {
       ui.mapFocus={day:Number(c.data?.day) || 0,mode:c.data?.mode || 'OVERVIEW'};
@@ -38,6 +40,28 @@ function addReply(reply,cards=[],disclaimers=[]) {
       ui.draftStatus='草案未保存'; ui.selectedPoint=null; ui.mapFocus={day:0,mode:'OVERVIEW'};
     }
   }
+}
+async function loadWeather(city) {
+  let forecast;
+  try {
+    forecast=await request('/api/location/weather?'+new URLSearchParams({city}));
+  } catch(e) {
+    if (e.message==='登录已过期' || e.message.startsWith('账号已切换')) throw e;
+  }
+  const {reply,cards}=forecastReply(city,forecast);
+  addReply(reply,cards);
+}
+
+// 快捷按钮已经给出了城市和意图，不让规划模型重新猜测，也不改动当前草案。
+export async function askWeather(city) {
+  if (!city || ui.busy) return;
+  const text=city+'天气怎么样？';
+  ui.busy=true;
+  ui.messages.push({role:'user',text});
+  remember('user',text);
+  try { await loadWeather(city); }
+  catch(e) { ui.messages.push({role:'error',text:e.message}); }
+  finally { ui.busy=false; }
 }
 export async function send(text,extra=null) {
   text=String(text || '').trim(); if (!text || ui.busy) return;
@@ -61,25 +85,39 @@ export async function send(text,extra=null) {
   try {
     let agent=null;
     if (!extra) { try { agent=await post('/api/chat',{message:text.slice(0,300),history:previous,state}); } catch(e) { if (e.message === '登录已过期') throw e; } }
-    if (agent?.reply) {
-      const intake=/^【(?:规划条件待确认|旅行需求收集)】/;
+    if (agent?.reply || agent?.cards?.length) {
       const s=agent.state;
-      if (intake.test(agent.reply) && s?.city && !ideas && !/不规划|先别|不要|只问|先不|暂不|别生成/.test(text)
-          && (s.days || /规划|行程|初稿|日游|天游/.test(text)) && !agent.cards?.some(c=>c.intent==='PLAN_DRAFT')) {
+      const intake=intakeHeader.test(agent.reply) && !agent.cards?.some(c=>c.intent==='PLAN_DRAFT');
+      const weather=intakeWeather(agent,text);
+      const canPlan=intake && s?.city && !ideas && !/不规划|先别|不要|只问|先不|暂不|别生成|不用规划/.test(text);
+      if (weather) {
+        addReply(weather.reply,weather.cards,(agent.disclaimers || []).filter(c=>c!=='FORECAST_NOT_REALTIME'));
+        // 曾经选择的天数不代表这次又要生成行程。
+        if (canPlan && /规划|安排.{0,8}行程|生成.{0,8}(?:行程|攻略)|出初稿/.test(text))
+          await buildPlan(planOptions(s));
+        return;
+      }
+      if (canPlan && (s.days || /规划|行程|初稿|日游|天游/.test(text))) {
         await buildPlan(planOptions(s)); return;
       }
       if (agent.state) { state=Object.hasOwn(agent.state,'planning') ? {...agent.state} : {...state,...Object.fromEntries(Object.entries(agent.state).filter(([,v])=>v != null && v !== ''))}; titleFrom(state); }
-      if (intake.test(agent.reply) && !agent.cards?.some(c=>c.intent==='PLAN_DRAFT')) {
-        const summary=agent.reply.split(/还需确认：|关键条件已齐/)[0].replace(intake,'').replace('已知：','').trim()
+      if (intake) {
+        const summary=agent.reply.split(/还需确认：|关键条件已齐/)[0].replace(intakeHeader,'').replace('已知：','').trim()
         const needs={...state,summary,missing:agent.reply.split('还需确认：')[1]?.split('可选补充')[0] || ''}
         const justBrowsing=ideas || (candidate && (cityMatch || candidate===shortCity(state.city)))
         ui.intake=null
-        agent={...agent,reply:justBrowsing?'可以先看看推荐，选好后再告诉我想玩几天。':summary || '再补充一下出行条件，就能开始规划。',cards:[{type:'requirements',data:needs}]}
+        agent={...agent,reply:justBrowsing?'可以先看看推荐，选好后再告诉我想玩几天。':summary || '再补充一下出行条件，就能开始规划。',cards:[...(agent.cards || []),{type:'requirements',data:needs}]}
       }
       addReply(agent.reply,agent.cards || [],agent.disclaimers || []); return;
     }
     const intent=await post('/api/intent/parse',{text,history:previous,state});
     if (intent.intent === 'CHAT') { addReply(intent.reply || '说个目的地和大概天数，就可以开始规划。'); return; }
+    if (intent.intent === 'WEATHER') {
+      const city=intent.city || intent.destination || state.city || ui.browseCity || ui.draftCity;
+      if (city) await loadWeather(city);
+      else addReply(intent.note || '想查哪座城市的天气？',intent.alternatives?.length ? [{type:'alternatives',data:intent.alternatives,base:text}] : []);
+      return;
+    }
     const context={destination:intent.city || intent.destination || (extra ? state.city || state.destination : null)};
     for (const k of ['days','travelers','budget','currency','preferences','departDate','returnDate']) if (intent[k] != null) context[k]=intent[k];
     if (extra) Object.assign(context,extra);

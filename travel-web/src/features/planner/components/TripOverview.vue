@@ -1,14 +1,66 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
+import { rememberDay, planPosition } from '../routeDays.js'
 import { plannerUi as ui } from '../../../stores/planner.js'
-import { moveStop } from '../scheduleOrder.js'
+import { moveStop, canUndoStop, undoStop } from '../scheduleOrder.js'
 import { editPlan, openSave, regenerate, exportText, exportPdf, recommendPlace } from '../actions.js'
-import { highlights, recommendations, shortCity } from '../discovery.js'
+import { albumCover, highlights, recommendations, shortCity } from '../discovery.js'
 import { ticketLabel } from '../ticketLabel.js'
 const emit = defineEmits(['show'])
 const days = computed(() => ui.draft?.dailySchedules || [])
 const stops = computed(() => days.value.reduce((n, day) => n + (day.items?.length || 0), 0))
 const number = n => String(n).padStart(2, '0')
+const selected = ref(0)
+const rail = ref()
+const reverse = ref(false)
+const current = computed(() => days.value[selected.value - 1])
+const visibleDays = computed(() => current.value ? [current.value] : days.value)
+function dateLabel(date, year = false) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!match) return date
+  return (year ? match[1]+'年' : '') + Number(match[2])+'月'+Number(match[3])+'日'
+}
+const period = computed(() => {
+  const first = days.value[0]?.date, last = days.value.at(-1)?.date
+  if (!first || !last) return ''
+  if (first === last) return dateLabel(first,true)
+  const crossYear = first.slice(0,4) !== last.slice(0,4)
+  return dateLabel(first,crossYear) + ' — ' + dateLabel(last,crossYear)
+})
+function selectDay(index, focus = false) {
+  if (index < 0 || index > days.value.length) return
+  const pane = rail.value?.closest('.desk-content')
+  if (pane && index !== selected.value && rail.value.getBoundingClientRect().top <= pane.getBoundingClientRect().top + 1) {
+    pane.scrollTop += rail.value.previousElementSibling.getBoundingClientRect().bottom - pane.getBoundingClientRect().top
+  }
+  reverse.value = index < selected.value
+  selected.value = index
+  rememberDay(ui.draft, current.value?.dayIndex ?? 0)
+  const button = rail.value?.children[index]
+  if (!button) return
+  if (focus) button.focus({preventScroll:true})
+  rail.value.scrollTo({left:button.offsetLeft - (rail.value.clientWidth-button.offsetWidth)/2,
+    behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'})
+}
+watch(() => ui.draft, draft => {
+  selected.value = planPosition(draft)
+  nextTick(() => { if (ui.draft === draft && draft) selectDay(selected.value) })
+}, {immediate:true})
+let swipe
+function beginSwipe(event) {
+  const point = event.touches[0]
+  swipe = event.touches.length === 1 && point.clientX > 24 && point.clientX < window.innerWidth-24
+    && !event.target.closest('button, .day-rail') ? point : null
+}
+function finishSwipe(event) {
+  const start = swipe
+  swipe = null
+  if (!start || event.touches.length || drag.value || days.value.length < 2) return
+  const end = event.changedTouches[0]
+  const dx = end.clientX-start.clientX
+  if (Math.abs(dx) > Math.max(52, Math.abs(end.clientY-start.clientY)*1.6))
+    selectDay(selected.value + (dx < 0 ? 1 : -1))
+}
 const rowKeys = new WeakMap()
 let serial=0
 function rowKey(item) {
@@ -31,16 +83,23 @@ async function loadStop(item) {
     {city, name:item.name, tag:item.level, description:item.description}
   try {
     const items = await recommendations(place)
-    if (items.length) photos.value.set(id, {place, image:place.image || items[0].image})
+    if (items.length) photos.value.set(id, {place, image:place.image || albumCover(items).image})
   } catch { /* 离线图片不影响行程文字 */ }
 }
 const editable = computed(() => ui.showActions && !ui.busy && !ui.saving)
 const drag = ref(null)
 const cover = computed(() => {
-  const item = days.value.flatMap(day=>day.items || []).find(item=>photos.value.has(key(item)))
-  return item && photos.value.get(key(item)).image
+  for (const day of visibleDays.value) {
+    for (const item of day.items || []) {
+      const image = photos.value.get(key(item))?.image || highlights.find(p=>key(p)===key(item))?.image
+      if (image) return image
+    }
+  }
+  return highlights.find(p=>p.city===shortCity(ui.draftCity))?.image
 })
+watch(current, day => day?.items?.forEach(loadStop), {immediate:true})
 function mapDay(day=0) {
+  if (day) rememberDay(ui.draft, day)
   ui.mapFocus={day,mode:'OVERVIEW'}
   ui.selectedPoint=null
   emit('show','map')
@@ -48,6 +107,14 @@ function mapDay(day=0) {
 function move(day, from, to) {
   if (!editable.value || from===to || !day.items[from] || !day.items[to]) return
   moveStop(ui.draft,day,from,to)
+  updateOrder()
+}
+function undo(day) {
+  if (!editable.value || !canUndoStop(day)) return
+  undoStop(ui.draft,day)
+  updateOrder()
+}
+function updateOrder() {
   ui.selectedPoint=null
   ui.draftStatus=ui.draft.reordered ? '顺序已调整 · 未保存' : '草案未保存'
   ui.canPdf=!ui.draft.reordered && !!(ui.draft.guideText || ui.draft.advice)
@@ -55,7 +122,7 @@ function move(day, from, to) {
 function startDrag(event,day,index) {
   event.dataTransfer.effectAllowed='move'
   event.dataTransfer.setData('text/plain',day.items[index].name)
-  drag.value={day,index}
+  drag.value={day,index,target:index}
 }
 function drop(day,index) {
   if (drag.value?.day===day) move(day,drag.value.index,index)
@@ -66,24 +133,40 @@ function expand(day, event) {
 }
 </script>
 <template>
-  <section class="folio">
+  <section class="folio" @touchstart.passive="beginSwipe" @touchend.passive="finishSwipe" @touchcancel="swipe=null">
     <header>
-      <img v-if="cover" :key="cover" class="landscape" :src="cover" alt="">
+      <Transition name="panorama">
+        <img v-if="cover" :key="cover" class="landscape" :src="cover" alt="">
+      </Transition>
+      <svg class="paper-flight" viewBox="0 0 240 86" aria-hidden="true">
+        <path class="trail" d="M2 76C53 81 96 14 130 42S97 78 110 52 165 69 209 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2 6"/>
+        <path class="plane" fill="currentColor" d="M198 13 234 2 219 34 215 20 227 8 212 17Z"/>
+      </svg>
       <div>
-        <small>{{ui.draftStatus}}</small>
+        <small class="journal-label">出逃计划 <span/> {{ui.draftStatus}}</small>
         <h1>{{ui.draftCity}}</h1>
-        <p>{{days.length}} 天 <i/> {{stops}} 站</p>
+        <p>{{days.length}} 天 <i/> {{stops}} 站<template v-if="period"><i/>{{period}}</template></p>
       </div>
     </header>
     <nav aria-label="行程操作">
-      <button @click="mapDay()"><svg class="ico"><use href="#i-map"/></svg>地图</button>
+      <button @click="mapDay()"><svg class="ico"><use href="#i-map"/></svg>全程地图</button>
       <button :disabled="ui.busy" @click="editPlan()"><svg class="ico"><use href="#i-edit"/></svg>调整行程</button>
       <button :disabled="ui.busy" @click="regenerate">换一版</button>
       <button v-if="ui.canPdf" @click="exportPdf()">PDF ↓</button>
       <button v-if="ui.canExport" @click="exportText()">TXT ↓</button>
       <button v-if="ui.showActions" class="save" :disabled="ui.busy" @click="openSave">保存行程</button>
     </nav>
-    <details v-for="(day,d) in days" :key="day.dayIndex" :open="d===0" @toggle="expand(day,$event)">
+    <div v-if="days.length>1" ref="rail" class="day-rail" role="group" aria-label="浏览行程"
+      :style="{'--selected':selected}">
+      <button v-for="(label,index) in ['全程',...days.map(d=>'DAY '+number(d.dayIndex))]" :key="index"
+        :aria-pressed="index===selected" @click="selectDay(index)"
+        @keydown.left.prevent="selectDay(index-1,true)" @keydown.right.prevent="selectDay(index+1,true)">
+        {{label}}
+      </button>
+    </div>
+    <Transition :name="reverse?'day-back':'day-next'" mode="out-in">
+    <div :key="selected" :class="{single:current}">
+    <details v-for="day in visibleDays" :key="day.dayIndex" :open="!!current" @toggle="!current && expand(day,$event)">
       <summary>
         <em><small>DAY</small>{{ number(day.dayIndex) }}</em>
         <div>
@@ -97,15 +180,20 @@ function expand(day, event) {
         </div>
       </summary>
       <div v-if="day.items?.length" class="day-tools">
-        <span>{{day.items.length}} 站 {{editable && day.items.length>1 ? " · 可调整顺序" : ""}}</span>
+        <span><time v-if="current && day.date" :datetime="day.date">{{dateLabel(day.date)}} · </time>{{day.items.length}} 站</span>
+        <button v-if="editable && canUndoStop(day)" class="undo" aria-label="撤销当天上一次调序" @click="undo(day)">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3 3 8l5 5M3 8h9a5 5 0 0 1 0 10H9"/></svg>撤销
+        </button>
         <button @click="mapDay(day.dayIndex)">当天地图 ↗</button>
       </div>
+      <p v-else-if="current" class="free"><time v-if="day.date" :datetime="day.date">{{dateLabel(day.date)}} · </time>自由活动</p>
       <TransitionGroup name="route" tag="div">
-      <div v-for="(item,i) in day.items" :key="rowKey(item)" class="stop"
-        :class="{moving:drag?.day===day && drag.index===i}"
+      <div v-for="(item,i) in day.items" :key="rowKey(item)" class="stop" :style="{'--step': Math.min(i,5)}"
+        :class="{moving:drag?.day===day && drag.index===i, landing:drag?.day===day && drag.target===i && drag.index!==i,
+          before:drag?.index>i}"
         :draggable="editable && day.items.length>1"
         @dragstart="startDrag($event,day,i)" @dragend="drag=null"
-        @dragover.prevent @drop.prevent="drop(day,i)">
+        @dragover.prevent="drag?.day===day && (drag.target=i)" @drop.prevent="drop(day,i)">
         <span class="order">{{number(i+1)}}</span>
         <button v-if="photos.has(key(item))" :aria-label="'查看'+item.name+'实景'" @click="recommendPlace(photos.get(key(item)).place)">
           <img draggable="false" :src="photos.get(key(item)).image" :alt="item.name" loading="lazy" @error="photos.delete(key(item))">
@@ -122,6 +210,8 @@ function expand(day, event) {
       </div>
       </TransitionGroup>
     </details>
+    </div>
+    </Transition>
     <p v-for="c in ui.draft.checks?.filter(c=>c.severity==='HIGH')" :key="c.message" class="warning">{{c.message}} {{c.suggestion}}</p>
     <details v-if="ui.draft.guideText || ui.draft.advice || ui.draft.checks?.length">
       <summary>{{ui.draft.reordered?'调整前的旅行提示与来源':'旅行提示与来源'}}</summary>
@@ -132,14 +222,14 @@ function expand(day, event) {
 </template>
 <style scoped>
 .folio{max-width:1060px;margin:auto;overflow-wrap:anywhere}
-.folio header{position:relative;isolation:isolate;border-radius:12px;overflow:hidden;color:white;background:linear-gradient(110deg,#102236,#507798);padding:clamp(18px,3cqw,36px);display:flex;align-items:center;min-height:clamp(155px,23cqw,250px)}
+.folio header{position:relative;isolation:isolate;border-radius:12px;overflow:hidden;color:white;background:linear-gradient(110deg,#102236,#507798);padding:clamp(18px,3cqw,36px);display:flex;align-items:center;min-height:clamp(168px,29cqw,282px)}
 .landscape,.folio header:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
-.folio header:after{content:"";background:linear-gradient(100deg,#081528de,transparent 96%);z-index:-1}
+.folio header:after{content:"";background:linear-gradient(100deg,#081528e0,#08152870 55%,transparent 96%);z-index:-1}
 .folio header p,.folio header small{color:#fffe}
-header>div{max-width:60%}
+header>div{max-width:100%;text-shadow:0 1px 6px #08152890}
 .folio header small{font-size:12px;letter-spacing:.12em}
-.folio h1{font:700 clamp(28px,4.6cqw,52px)/1.3 var(--serif);letter-spacing:.06em;margin:4px 0}
-.folio header p{display:flex;gap:10px;align-items:center;font-size:14px}
+.folio h1{font:600 clamp(34px,6cqw,60px)/1.3 var(--serif);letter-spacing:.06em;margin:4px 0}
+.folio header p{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
 .folio i{width:3px;height:3px;border-radius:50%;background:currentColor}
 .folio nav,.folio nav button,summary,.stop{display:flex;align-items:center;gap:clamp(12px,2.2cqw,26px)}
 .folio nav{flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--line);font-size:13px}
@@ -161,21 +251,23 @@ summary::-webkit-details-marker{display:none}
 summary:after{content:'';margin:0 4px 3px auto;flex:none;width:7px;height:7px;border:solid var(--sub);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 details[open] summary:after{transform:rotate(225deg)}
 details[open]{padding-bottom:16px}
-.stop{padding:10px 0 10px clamp(0px,7cqw,68px);gap:14px}
-.stop img{display:block;width:98px;aspect-ratio:1.4;object-fit:cover;border-radius:10px}
+.stop img{display:block;object-fit:cover;border-radius:10px}
 .stop button{flex:none}
-.stop button:hover{transform:scale(1.03)}
+.move-tools button:enabled:hover{background:var(--tint);border-radius:50%}
 @container(max-width:540px){
   .folio nav{gap:6px 12px;font-size:12px;padding:10px 0}
   .folio nav svg{display:none}
   .folio .save{padding:6px 11px}
-  .stop{padding-left:0}
 
   .folio h3 svg{margin:0 5px}
 }
 .day-tools,.move-tools{display:flex;align-items:center;gap:10px;margin-left:auto}
 .day-tools{justify-content:space-between;font-size:13px;color:var(--forest);padding:0 4px 8px}
-.day-tools button{min-height:32px}
+.day-tools button{min-height:36px;white-space:nowrap}
+.day-tools .undo{display:flex;align-items:center;gap:5px;margin-left:auto;color:var(--forest);padding:0 9px;border-radius:18px;background:var(--tint)}
+.stop.landing:before{content:"";position:absolute;inset:auto 0 -1px 0;height:2px;background:var(--forest);border-radius:2px}
+.stop.landing.before:before{top:-1px;bottom:auto}
+.folio header,.single{touch-action:pan-y pinch-zoom}
 .folio .stop{position:relative;padding:10px 0;gap:12px}
 .stop[draggable=true]{cursor:grab}
 .stop.moving{opacity:.42;background:var(--tint)}
@@ -189,13 +281,48 @@ details[open]{padding-bottom:16px}
  .folio .stop{gap:8px}
  .order{width:22px;font-size:14px}
  .stop:not(:last-child):after{left:11px}
- .stop img{width:64px;aspect-ratio:1}
  .stop b{font-size:16px}
  .move-tools{flex-direction:column}
+ .move-tools button{width:42px;height:40px}
+ .day-tools{gap:5px;font-size:12px}
 }
 @media(prefers-reduced-motion:no-preference){
- .folio,.landscape,details[open] .stop{animation:route-in .4s var(--ease) backwards}
+ .folio,details[open] .stop{animation:route-in .4s var(--ease) backwards}
+ details[open] .stop{animation-delay:calc(var(--step)*48ms)}
  .route-move,summary:after{transition:transform .32s var(--ease)}
  @keyframes route-in{from{opacity:0;transform:translateY(8px)}}
+}
+.journal-label{display:flex;align-items:center;gap:10px}
+.journal-label span{width:24px;border-top:1px solid;opacity:.7}
+.paper-flight{position:absolute;right:3%;top:15%;width:33%;filter:drop-shadow(0 1px 3px #07162460);pointer-events:none}
+.day-rail{display:flex;position:sticky;top:0;z-index:2;background:var(--sheet);overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--line);--tab:clamp(62px,min(20cqw,max(70px,10cqw)),92px)}
+.day-rail button{flex:0 0 var(--tab);justify-content:center;height:50px;font:500 12px system-ui;letter-spacing:.08em;color:var(--sub)}
+.day-rail button:is(:hover,[aria-pressed=true]){color:var(--forest);background:var(--tint)}
+.day-rail button[aria-pressed=true]{font-weight:700}
+.day-rail:after{content:"";position:absolute;bottom:0;left:0;width:var(--tab);height:2px;background:var(--forest);transform:translateX(calc(100% * var(--selected)))}
+.single summary{display:none}
+.single .day-tools{padding:12px 0 3px}
+.free{padding-top:18px}
+.stop>button{overflow:hidden;border-radius:10px}
+.stop>button img{width:clamp(86px,17cqw,146px);aspect-ratio:1.55}
+@container(max-width:500px){
+ .stop>button img{width:72px;aspect-ratio:1}
+ .folio header p{font-size:12px}
+ .paper-flight{width:30%;top:24%}
+}
+@media(prefers-reduced-motion:no-preference){
+ .trail{animation:draw-flight 1.15s var(--ease) both}
+ .plane{animation:take-off .9s var(--ease) both}
+ .panorama-enter-active,.panorama-leave-active{transition:opacity .48s,transform .8s var(--ease)}
+ .panorama-enter-from,.panorama-leave-to{opacity:0;transform:scale(1.045)}
+ .day-rail:after,.stop img{transition:transform .38s var(--ease)}
+ .stop>button:hover img{transform:scale(1.06)}
+ .day-back-enter-active,.day-next-enter-active{transition:opacity .24s,transform .32s var(--ease)}
+ .day-back-leave-active,.day-next-leave-active{transition:opacity .12s}
+ .day-back-enter-from{opacity:0;transform:translateX(-14px)}
+ .day-next-enter-from{opacity:0;transform:translateX(14px)}
+ .day-back-leave-to,.day-next-leave-to{opacity:0}
+ @keyframes draw-flight{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+ @keyframes take-off{from{opacity:0;transform:translate(-46px,27px)}}
 }
 </style>

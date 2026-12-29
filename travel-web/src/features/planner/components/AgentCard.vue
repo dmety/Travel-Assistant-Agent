@@ -3,6 +3,7 @@
 import { computed,ref } from 'vue'
 import { useLocalAlbums } from '../useLocalAlbums.js'
 import { shortCity } from '../discovery.js'
+import { weatherTemperatures } from '../assistantWeather.js'
 import { ticketLabel } from '../ticketLabel.js';
 import { send, editPlan } from '../actions.js';
 function reviewUrl(url) {
@@ -26,7 +27,7 @@ const { count }=useLocalAlbums(()=>visible.value.filter(p=>p.city && p.name))
   <button v-for="(a,i) in card.data || []" :key="i" class="chip" @click="send('去' + (a.city || a.name || a.label || a) + '，' + card.base)">{{ a.city || a.name || a.label || a }}</button></div>
 <button v-else-if="card.type === 'intake'" class="chip" @click="editPlan()">调整行程</button>
 <div v-else-if="card.type === 'weather'" class="wx weather"><div class="wx-h">{{ card.data?.city }} · 逐日预报 · 来源高德</div>
-  <div v-for="d in card.data?.days || []" :key="d.date" class="wx-row"><time class="d" :datetime="d.date">{{ String(d.date || '').replace(/^\d{4}-/,'') }}</time><div>{{ d.dayWeather }} / {{ d.nightWeather }}</div><div class="t">{{ d.nightTemp }}~{{ d.dayTemp }}℃</div></div>
+  <div v-for="d in card.data?.days || []" :key="d.date" class="wx-row"><time class="d" :datetime="d.date">{{ String(d.date || '').replace(/^\d{4}-/,'') }}</time><div>{{ [d.dayWeather,d.nightWeather].filter(Boolean).join(' / ') }}</div><div class="t">{{ weatherTemperatures(d) }}</div></div>
   <div class="wx-tip">天气为预报，出行当天请再核实。</div></div>
 <div v-else-if="card.type === 'route'" class="wx route"><div class="wx-h">{{ card.data?.origin }} → {{ card.data?.destination }} · {{ card.data?.modeLabel }}</div>
   <b>{{ card.data?.distanceText }} · {{ card.data?.durationText }}</b><details><summary>路线详情</summary>
