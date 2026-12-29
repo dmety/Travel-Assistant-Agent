@@ -48,6 +48,7 @@ async function refreshLibrary() {
     const keep = list.findIndex(item => item.video === scene.value?.video)
     index.value = keep >= 0 ? keep : openingIndex(list)
     unavailable.clear()
+    localRetries.clear()
     scenes.value = list
     lastList = signature
   } catch {
@@ -77,6 +78,7 @@ const visible = ref(!document.hidden)
 const ceiling = ref(2160)
 const quality = ref(deviceQuality())
 const unavailable = reactive(new Set())
+const localRetries = reactive(new Set())
 const previous = shallowRef(null)
 const ready = ref(false)
 const warm = ref(false)
@@ -86,7 +88,10 @@ let fadeTimer, resumeAt = 0
 function layer(film) {
   if (!film) return
   const source = sourceFor(film, Math.min(quality.value, ceiling.value), unavailable)
-  if (source) return {...source, film}
+  if (source) {
+    const src = localRetries.has(source.src) ? source.src + '&local=true' : source.src
+    return {...source, src, film}
+  }
 }
 const current = computed(() => layer(scene.value))
 const failed = computed(() => !!scene.value && !current.value)
@@ -111,6 +116,30 @@ const layers = computed(() => {
 function player() {
   return panorama.value?.querySelector('video.active')
 }
+// A stalled CDN request may never emit error. Only monitor visible autoplay.
+watch([current, visible, autoplay], ([item, shown, enabled], _, onCleanup) => {
+  if (!shown || !enabled || !scene.value) return
+  if (!item) {
+    const retry = setTimeout(retryLibrary, 30000)
+    onCleanup(() => clearTimeout(retry))
+    return
+  }
+  const el = player()
+  if (!el) return
+  let timeout
+  function arm() {
+    clearTimeout(timeout)
+    timeout = setTimeout(() => {
+      if (el === player() && !el.ended && !document.hidden) onError(el, item.src)
+    }, 5000)
+  }
+  arm()
+  el.addEventListener('timeupdate', arm)
+  onCleanup(() => {
+    clearTimeout(timeout)
+    el.removeEventListener('timeupdate', arm)
+  })
+}, {flush:'post'})
 function play(el) {
   if (!el || !visible.value || !autoplay.value) return
   el.play().catch(error => {
@@ -133,6 +162,10 @@ watch(current, async (item, old) => {
   const sameFilm = old && old.film.video === scene.value?.video
   resumeAt = sameFilm && outgoing && !outgoing.ended ? outgoing.currentTime : 0
   outgoing?.pause()
+  if (outgoing && outgoing.readyState < 2 && old && localRetries.has(old.src)) {
+    outgoing.removeAttribute('src')
+    outgoing.load()
+  }
   clearTimeout(fadeTimer)
   previous.value = old && src && outgoing?.readyState >= 2 && !reducedMotion.matches
     ? old
@@ -176,11 +209,16 @@ function layerClass(item) {
 function onError(el, src) {
   // A failed preload must not become a stalled player on the next switch.
   if (el !== player() && !el.classList.contains('queued')) return
-  unavailable.add(src)
+  if (src.startsWith('/api/attractions/home-film?') && !src.endsWith('&local=true')) {
+    localRetries.add(src)
+    return
+  }
+  unavailable.add(src.replace(/&local=true$/, ''))
   if (failed.value && autoplay.value) advance()
 }
 function retryLibrary() {
   unavailable.clear()
+  localRetries.clear()
   refreshLibrary()
 }
 function advance() {
@@ -221,7 +259,8 @@ onBeforeUnmount(() => {
 <template>
 <div class="page cinema" :class="{ dark, clean }" @keydown.esc="clean=false">
   <div v-if="scene" ref="panorama" class="panorama" aria-hidden="true">
-    <video v-for="item in layers" :key="item.src" :src="item.src" :poster="item.film.image"
+    <video v-for="item in layers" :key="item.src" :src="item.src"
+           :poster="item.src.endsWith('&local=true') ? undefined : item.film.image"
            :class="[item.film.motion, layerClass(item)]"
            :preload="autoplay ? 'auto' : 'none'" :loop="scenes.length < 2" playsinline muted
            @ended="$event.target === player() && scenes.length > 1 && advance()"

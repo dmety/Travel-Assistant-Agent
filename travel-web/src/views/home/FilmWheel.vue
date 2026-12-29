@@ -7,6 +7,22 @@ const props = defineProps({
   progress: Number
 })
 const emit = defineEmits(['select'])
+const pending = new WeakMap()
+function clearThumb(img) {
+  clearTimeout(pending.get(img))
+  pending.delete(img)
+}
+function loadThumb(img, {value, oldValue}) {
+  if (value === oldValue) return
+  clearThumb(img)
+  img.src = value
+  if (!value.startsWith('/api/attractions/home-film?')) return
+  pending.set(img, setTimeout(() => {
+    if (!img.naturalWidth) img.src = value + '&local=true'
+    pending.delete(img)
+  }, 5000))
+}
+const vThumb = {mounted:loadThumb, updated:loadThumb, unmounted:clearThumb}
 const rail = ref(null)
 const cursor = ref(props.index)
 const offset = ref(0)
@@ -108,7 +124,7 @@ function wheel(e) {
             :aria-hidden="s.hidden" :inert="s.hidden" tabindex="-1"
             :aria-label="'切换到'+s.film.name" :aria-pressed="s.slot===cursor"
             @click.prevent="!$event.detail && choose(s.slot)">
-      <img v-if="s.film.thumb || s.film.image" :src="s.film.thumb || s.film.image" alt="" draggable="false">
+      <img v-if="s.film.thumb || s.film.image" v-thumb="s.film.thumb || s.film.image" alt="" draggable="false">
       <small v-else>{{s.film.name}}</small>
       <span v-if="s.slot!==cursor" aria-hidden="true">{{s.film.name}}</span>
       <i v-else><b :style="{transform:'scaleX('+progress+')'}"/></i>

@@ -85,22 +85,27 @@ function copySharedStyles() {
     copyFileSync(resolve(root, 'src/assets/styles', name), resolve(output, name));
   }
 }
-if (args.dev || args.preview) {
-  void refreshFilms();
-  setInterval(refreshFilms, 120000).unref();
-} else {
-  await refreshFilms();
+// 旧播放库需要显式启用，普通构建和开发服务不连接 GitHub 播放库。
+const syncFilms = !process.env.CI && process.env.TRAVEL_FILMS_SYNC === 'github';
+const dropFilms = syncFilms && process.env.TRAVEL_FILMS_DROP === 'public';
+if (syncFilms) {
+  if (args.dev || args.preview) {
+    void refreshFilms();
+    setInterval(refreshFilms, 120000).unref();
+  } else {
+    await refreshFilms();
+  }
 }
 if (args.dev) {
   const server = await createServer(config);
   await server.listen();
   server.printUrls();
-  startFilmDrop(server.httpServer);
+  if (dropFilms) startFilmDrop(server.httpServer);
 } else if (args.preview) {
   if (!existsSync(resolve(output, 'index.html'))) throw new Error('请先执行 npm run build');
   const server = await preview(config);
   server.printUrls();
-  startFilmDrop(server.httpServer);
+  if (dropFilms) startFilmDrop(server.httpServer);
 } else {
   await build(config);
   copySharedStyles();

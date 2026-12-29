@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
@@ -22,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** 只读本地索引。离线采集程序原子更新索引，浏览景点不会调用外部服务。 */
 @RestController
 public class SpotGuideController {
+    @Autowired(required = false) QiniuMedia cloud;
+
     private static final Pattern IMAGE_NAME = Pattern.compile("[a-f0-9]{64}[.](jpg|png|webp)");
     private final Path images;
     private final Index guides;
@@ -117,7 +120,8 @@ public class SpotGuideController {
 
     private boolean available(String file) {
         return IMAGE_NAME.matcher(file).matches()
-                && Files.isRegularFile(images.resolve(file), LinkOption.NOFOLLOW_LINKS);
+                && ((cloud != null && cloud.enabled() && cloud.hasImage(file))
+                        || Files.isRegularFile(images.resolve(file), LinkOption.NOFOLLOW_LINKS));
     }
 
     @GetMapping("/api/attractions/guide")
@@ -144,7 +148,7 @@ public class SpotGuideController {
             if (!points.isEmpty()) return List.copyOf(points);
         }
         JsonNode cover = covers.get(key);
-        if (!cover.hasNonNull("local")) cover = wikiCovers.get(key);
+        if (!cover.hasNonNull("local") || !available(cover.path("local").asText())) cover = wikiCovers.get(key);
         if (cover.hasNonNull("local")) return List.of(cover);
         return List.of();
     }
@@ -152,6 +156,7 @@ public class SpotGuideController {
     @GetMapping("/api/attractions/spot-image")
     public ResponseEntity<FileSystemResource> image(@RequestParam String file) {
         if (!available(file)) return ResponseEntity.notFound().build();
+        if (cloud != null && cloud.enabled() && cloud.hasImage(file)) return cloud.redirect(file);
         Path path = images.resolve(file);
         String type =
                 file.endsWith(".png")

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
@@ -25,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** Public playback copies only. Raw footage and download archives stay outside this directory. */
 @RestController
 public class HomeFilmController {
+    @Autowired(required = false) QiniuMedia cloud;
+
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,99}");
     private final Path data;
     private final ObjectMapper mapper;
@@ -98,6 +101,9 @@ public class HomeFilmController {
 
     @GetMapping("/api/attractions/home-films")
     public ResponseEntity<List<Film>> list() throws IOException {
+        if (cloud != null && cloud.enabled()) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cloud.films());
+        }
         Path root = library();
         List<Film> films = new ArrayList<>();
         if (Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
@@ -139,6 +145,19 @@ public class HomeFilmController {
 
     @GetMapping("/api/attractions/home-film")
     public ResponseEntity<FileSystemResource> media(@RequestParam String file) {
+        if (cloud != null && cloud.enabled()) {
+            String object = cloud.filmObject(file);
+            if (object != null) return cloud.redirect(object);
+            return ResponseEntity.notFound().build();
+        }
+        return localMedia(file);
+    }
+
+    @GetMapping(value = "/api/attractions/home-film", params = "local=true")
+    public ResponseEntity<FileSystemResource> localMedia(@RequestParam String file) {
+        if (cloud != null && cloud.enabled() && cloud.filmObject(file) == null) {
+            return ResponseEntity.notFound().build();
+        }
         Path root = library();
         String ext =
                 file.endsWith(".thumb.jpg")

@@ -10,7 +10,7 @@
 
 准备 **JDK 21、Maven（推荐 3.9）、Node.js 24 和 npm**。Maven 会自动构建网页并打包到服务端 JAR 中，无需单独启动前端。
 
-在项目根目录打开 PowerShell 7，依次执行以下命令。第一条构建成功后再运行第二条。
+如需完整相册和首页轮播，请先[配置七牛私有素材](#七牛私有素材)。跳过此步仍可使用内置示例。在项目根目录打开 PowerShell 7，依次执行以下命令。第一条构建成功后再运行第二条。
 
 ```powershell
 mvn -pl travel-server -am package -DskipTests
@@ -49,6 +49,32 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persist
 
 > 景点资料可能过期。票价未知不代表免费，开放时间未知也不代表全天开放。演示订单不代表真实购票成功。
 
+## 七牛私有素材
+
+首页、登录页和实景图鉴可以从七牛 `chutao/media/` 按需加载，无需下载整个素材包。服务端读取本地的相册和封面索引，首页片单使用 `QiniuMedia.java` 中的对象名及署名。每次访问已收录的素材时，后端返回 307 临时跳转，签名有效期为 30 分钟。浏览器可直接读取视频分段。任何能访问这些媒体接口的人都可以取得相应临时链接。
+
+1. 在项目根目录的本机 `.env` 中填写 `QINIU_ACCESS_KEY` 和 `QINIU_SECRET_KEY`，仅授予所需读取权限。严禁将密钥写入前端或提交到 Git。两项未同时配置时使用本地素材。
+2. 默认使用七牛 HTTP 测试域名，仅适用于本机调试。正式部署需将 `QINIU_MEDIA_BASE` 设为已绑定的 HTTPS 域名加 `/media/`，避免混合内容及明文传输。不要填写带签名的文件链接。
+3. 按快速开始打包后使用 `tools/run-server.bat` 或 `bash tools/run-server.sh` 启动。直接运行 JAR 时请预先导出环境变量。打开首页和景点详情，检查素材接口返回 307，随后七牛请求返回 200 或 206。密钥或域名错误时请修正配置并重启。离线模式可移除两项密钥后重启。
+
+维护者可用 `python tools/upload_media.py` 预检这批素材，显式加 `--upload` 才会上传，需安装 requests 并在本机配置仅允许新增的 `QINIU_UPLOAD_TOKEN`，范围为 `chutao:media/` 且 `isPrefixalScope=1`。转码对象名包含上传机器的原片时间戳，替换影片时需核对并更新后端映射。
+
+## 恢复对象存储素材
+
+以下为旧版 ZIP 离线恢复方式，仅适用于仍持有该压缩包或其有效签名链接的开发者。
+
+团队将照片和视频打成一个约 5.03 GiB 的 ZIP。每台机器只需恢复一次，浏览器随后从本机后端按需加载。普通构建和启动不下载素材包。请预留至少 12 GiB 空间，使用 Python 3.10 或更高版本。
+
+在项目根目录执行 `python tools/restore_media.py`，按提示粘贴有效的签名下载链接（输入隐藏，需要 curl）。链接过期后从对象存储重新签发同一个文件的链接即可。请勿把链接写入源码、README 或前端配置。若已下载，可直接运行下面的命令并换成实际路径。
+
+```powershell
+python tools/restore_media.py "E:\下载\出逃计划-全部照片视频素材.zip"
+```
+
+脚本校验整包 SHA-256，按需补齐数据目录中的照片、影片、署名和转码缓存，保留已存在的文件。使用自定义数据目录时，请先将 `TRAVEL_DATA_DIR` 设为与后端一致的绝对路径，并确保其中已有全国源库和看点索引。完成后重启后端刷新相册，首次安装署名图标后重新构建网页。更新素材包内容时，维护者需核验新版来源和目录结构，并更新脚本中的包大小和摘要。
+
+当前包包含 13,377 张景点照片、10 段首页视频和 20 个转码文件。仓库已有的网页静态素材保持原样。若缺少 `data/spot-covers.json`，工具会根据 `china_attractions.json` 中的照片地址匹配文件名，为没有看点相册的景点生成本地封面索引。不会修改全国源库、看点索引或已有封面索引。可通过[相册目录](http://127.0.0.1:8080/api/attractions/albums)和[首页片单](http://127.0.0.1:8080/api/attractions/home-films)检查恢复结果。
+
 ## 实景图鉴
 
 仓库提供看点索引和 22 张开放许可示例图，覆盖 10 本相册、24 个看点（部分看点共用照片）。图片作者、原始页面和许可见 `data/spot-guides.json` 的 `credit`、`sourceUrl`、`licenseUrl`，也可在景区详情查看。示例照片沿用各自的许可。目录只展示本地已有照片的看点。
@@ -57,26 +83,28 @@ java -jar travel-server/target/travel-server-0.1.0-SNAPSHOT.jar --travel.persist
 
 ## 首页视频库
 
-拉取 [LI 分支](https://github.com/dmety/Travel-Assistant-Agent/tree/LI)，按上方快速开始构建。首次构建或启动前端开发服务时，Git 通过 HTTPS 自动下载[公开播放库](https://github.com/LiChengziaaa/Travel-Assistant-Playback)，无需接受邀请、登录 GitHub 或手动复制文件。首批 10 段静音 4K 播放版及配图约 286 MiB。
+默认构建、开发和预览均不自动拉取或推送 [GitHub 公开播放库](https://github.com/LiChengziaaa/Travel-Assistant-Playback)。已有本地影片仍可播放。首批 10 段静音 4K 播放版及配图约 286 MiB。
 
 - 首页和登录页按窗口实际像素和设备能力选用原版、1080p 或 720p。首页持续掉帧时会在原进度降档，刷新页面后重新评估。播放接近片尾时只预载下一段，后台标签页会暂停。
 - 旧影片缺少低分辨率版本时，首次同步会在本机用 FFmpeg 补齐。原始 10 段需额外约 78 MiB，生成期间会占用部分 CPU。开发和预览服务在后台处理，普通构建等待处理结束。缓存位于 `data/home-renditions/`，不写入公开库。已有播放库时也可以运行 `node tools/home-films.mjs renditions` 离线补齐（需本机已有 FFmpeg 和 ffprobe）。
-- 开发和预览服务每 2 分钟同步一次。首页每 5 秒读取本地片单，切回页面也会刷新。下载期间可先看内置背景，至少两段影片就绪后会显示轮盘。
+- 如需旧库自动同步，在启动前设置进程环境变量 `TRAVEL_FILMS_SYNC=github`。启用后构建时同步一次，开发和预览服务启动时及每 2 分钟同步一次。首页每 5 秒读取本地片单，切回页面也会刷新。下载期间可先看内置背景，至少两段影片就绪后会显示轮盘。
 - 播放库独立存放在 `data/home-playback/`。首次下载完成前，后端仍可读取已有的 `data/home-films/`。两个目录不会合并，旧库不会被自动上传。
-- 离线时保留本地影片，无影片时播放「云海日出」（[Mikhail Nilov / Pexels](https://www.pexels.com/video/sun-peeking-through-the-mountain-top-8415207/)）。CI 默认跳过同步，本机可设置 `TRAVEL_FILMS_SYNC=off` 关闭自动同步和投递。
+- 离线时保留本地影片，无影片时播放「云海日出」（[Mikhail Nilov / Pexels](https://www.pexels.com/video/sun-peeking-through-the-mountain-top-8415207/)）。CI 跳过自动同步和投递。
 - 单独的 JAR 不含播放库。换机器部署时，在项目根目录同步播放库，或把 `home-playback/` 中的播放文件和署名一同复制到目标数据目录。复制旧片库后，在目标机器上重新生成本地播放版。后端运行时无需连接 GitHub。
 
 ### 只看到云海日出，没有轮盘
 
-更新到最新的 LI 分支，重新构建并重启后端和前端。确认 Git 可访问 GitHub，等待首次下载完成。也可在项目根目录运行 `node tools/home-films.mjs sync` 立即同步。若[本地片单](http://127.0.0.1:8080/api/attractions/home-films)返回 `[]`，检查前后端是否从同一个项目读取数据。自定义 `TRAVEL_DATA_DIR` 时请使用同一绝对路径。
+先检查[本地片单](http://127.0.0.1:8080/api/attractions/home-films)。若返回 `[]`，请确认已恢复素材，并核对恢复脚本和后端使用的数据目录。自定义 `TRAVEL_DATA_DIR` 时请使用同一绝对路径。
 
-### 拖入视频公开上传
+旧 GitHub 方式仅适用于空目录或原有 Git 播放库，命令为 `node tools/home-films.mjs sync`。从 ZIP 新建的 `home-playback/` 是普通目录，不能直接在该目录启用旧库同步或投稿。
+
+### 向旧 GitHub 播放库公开投稿
 
 **任何人都能下载公开的播放版。** 仅向[视频公开上传](./视频公开上传/)投递可以公开分发的 MP4 或 MOV。上传需要播放库写权限和本机 Git 登录。旧的 `视频自动上传/` 目录已停用，不会迁移其中的文件。
 
 需要上传的开发者请用受邀的 GitHub 账号打开[写入邀请](https://github.com/LiChengziaaa/Travel-Assistant-Playback/invitations)。如果显示 404，先核对浏览器右上角的 GitHub 用户名，再从该账号收到的邀请邮件进入。只看视频请直接启动项目。
 
-前端开发或预览服务启动后自动处理投递文件。可以一次放多段，服务关闭时放入的文件会在下次启动时处理。单独运行 JAR、构建或 CI 时不会自动上传。
+仅同时设置进程环境变量 `TRAVEL_FILMS_SYNC=github` 和 `TRAVEL_FILMS_DROP=public` 后，前端开发或预览服务才会自动处理投递文件。可以一次放多段，服务关闭时放入的文件会在下次启动时处理。单独运行 JAR、构建或 CI 时不会自动上传。
 
 - 上传或补齐播放版会优先使用本机可用的 FFmpeg 和 ffprobe。缺少的工具会自动从 [ffmpeg-static 固定版本](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) 下载，校验 SHA-256 后放入当前用户的缓存。无需管理员权限或修改 PATH。macOS 和 Linux 支持 x64 与 ARM64，Windows 使用 x64 版本。首次下载需要能访问 GitHub，失败会保留原片并重试。只浏览已部署的网站无需下载工具。
 - 只扫描文件夹第一层。建议按 `11-洱海.mp4` 命名，支持 H.264 和 H.265。文件稳定至少 6 秒后，工具生成静音 H.264 MP4、封面和轮播缩略图。对分辨率较高的视频，还会按需生成同名的 `.1080.mp4` 和 `.720.mp4` 文件，连同主片一起上传。低分辨率素材不会被放大。每个文件须小于 100 MiB。

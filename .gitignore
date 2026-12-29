@@ -92,6 +92,8 @@ compose*.yaml
 
 /.runtime/
 !/data/spot-guides.json
+# 七牛模式需要封面索引，图片本身仍留在对象存储
+!/data/spot-covers.json
 # Only these credited Commons originals are bundled for the offline demo.
 !/data/spot-images/
 /data/spot-images/*
@@ -120,3 +122,5 @@ compose*.yaml
 
 # Locally licensed homepage footage and posters
 /travel-web/src/assets/discover/mediastorm/
+# 对象存储素材包，防止手动下载到仓库后误提交
+出逃计划-全部照片视频素材.zip
