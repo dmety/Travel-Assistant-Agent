@@ -19,3 +19,23 @@ export function planPosition(draft) {
   if (day === 0) return 0
   return Math.max(1, days.findIndex(d => d.dayIndex === day) + 1)
 }
+
+// Never bridge a missing stop or an overnight break.
+export function dailyLegs(stops) {
+  const legs = []
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i-1], b = stops[i]
+    if (a && b && a.day === b.day && b.number === a.number + 1) legs.push([a,b])
+  }
+  return legs
+}
+
+// A requested route is a preview only. Never silently add unscheduled places to a saved day.
+export function requestedStops(text, day, items) {
+  const match = text?.trim().match(/^我?第([一二三四五六七八九十]|\d+)天(?:我)?(?:想去|要去|去|想游览|安排去)([^。！？!?\n]+)[。！]?$/)
+  if (!match || !day || (Number(match[1]) || '零一二三四五六七八九十'.indexOf(match[1])) !== day) return []
+  const names = match[2].split(/[、，,→]/).map(s=>s.trim())
+  if (names.length < 2 || names.length > 10 || names.some(s=>!s || s.length>30 || /第.+天/.test(s))) return []
+  if (!names.some(name=>items.some(item=>item.name===name)) || names.every(name=>items.some(item=>item.name===name))) return []
+  return names.map((name,i)=>({...items.find(item=>item.name===name), name, day, number:i+1, stopIndex:i}))
+}

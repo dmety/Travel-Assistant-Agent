@@ -43,7 +43,38 @@ function zoom(factor) {
   else map.zoomOut()
 }
 function pixel(p) { return map.pointToPixel(point(p)) }
-defineExpose({ center, zoom, pixel })
+function route(from, to, mode, city) {
+  const B = window.BMapGL
+  const Service = {WALKING:B.WalkingRoute, DRIVING:B.DrivingRoute, CYCLING:B.RidingRoute, TRANSIT:B.TransitRoute}[mode]
+  if (!Service) return Promise.resolve(null)
+  return new Promise(resolve => {
+    const timeout = setTimeout(() => resolve(null), 10000)
+    const service = new Service(city, {
+      onSearchComplete(result) {
+        clearTimeout(timeout)
+        try {
+          const plan = result.getPlan(0)
+          const parts = []
+          for (let i=0; i<plan.getNumRoutes(); i++) {
+            parts.push(plan.getRoute(i).getPath())
+            if (mode === 'TRANSIT' && i < plan.getNumLines()) parts.push(plan.getLine(i).getPath())
+          }
+          const points = parts.flat()
+          resolve(points.length > 1 ? points : null)
+        } catch { resolve(null) }
+      }
+    })
+    service.search(point(from), point(to))
+  }).catch(() => null)
+}
+function drawRoute(points) {
+  const line = new window.BMapGL.Polyline(points, {
+    strokeColor:'#1464bc', strokeWeight:5, strokeOpacity:.9
+  })
+  map.addOverlay(line)
+  return () => { if (!disposed) map.removeOverlay(line) }
+}
+defineExpose({ center, zoom, pixel, route, drawRoute })
 
 onMounted(async () => {
   timer = setTimeout(() => emit('failed'), 10000)

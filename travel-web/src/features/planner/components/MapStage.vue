@@ -3,7 +3,7 @@ import { ref, computed, onMounted, watch, nextTick } from 'vue';
 import { plannerUi as ui } from '../../../stores/planner.js';
 import PaperLines from '../../../components/PaperLines.vue';
 import { usePlannerMap } from '../usePlannerMap.js';
-import { rememberDay } from '../routeDays.js'
+import { dailyLegs, rememberDay, requestedStops } from '../routeDays.js'
 import { ticketLabel } from '../ticketLabel.js'
 import AmapLayer from './AmapLayer.vue';
 const stage=ref(null);
@@ -21,22 +21,32 @@ function retryMap() {
   note.value = '正在重新加载地图…'
   unavailable.value = false
 }
-const routeLink=computed(()=>{
-  if (!['WALKING','DRIVING'].includes(ui.mapFocus.mode)) return '';
-  if (amap.value) {
-    const first=routePoints.value[0], last=routePoints.value.at(-1);
-    if (!first || !last || first===last) return '';
-    const endpoint=p=>[p.lon,p.lat,p.name].join(',');
-    return 'https://uri.amap.com/navigation?' + new URLSearchParams({
-      from:endpoint(first), to:endpoint(last), mode:ui.mapFocus.mode==='WALKING'?'walk':'car', coordinate:'gaode', callnative:'0'
-    });
-  }
-  const items=(ui.draft?.dailySchedules || []).filter(d=>!ui.mapFocus.day || d.dayIndex===ui.mapFocus.day).flatMap(d=>d.items || []);
-  if (items.length<2) return '';
-  return 'https://api.map.baidu.com/direction?'+new URLSearchParams({origin:items[0].name,destination:items.at(-1).name,mode:ui.mapFocus.mode.toLowerCase(),region:city.value,output:'html',src:'travel-assistant'});
-});
+const links=computed(()=>{
+  const mode = ['WALKING','DRIVING','TRANSIT','CYCLING'].includes(ui.mapFocus.mode)
+    ? ui.mapFocus.mode : ui.draft?.planning?.details?.transportMode || ui.routeMode
+  const method = {WALKING:'walk',CYCLING:'ride',TRANSIT:'bus'}[mode] || 'car'
+  const endpoint=p=>[p.lon,p.lat,p.name].join(',')
+  return dailyLegs(amap.value ? routePoints.value : points.value).map(([a,b])=>({
+    label:a.number+'→'+b.number,
+    title:a.name+' → '+b.name,
+    url:amap.value ? 'https://uri.amap.com/navigation?' + new URLSearchParams({
+      from:endpoint(a), to:endpoint(b), mode:method, city:city.value, coordinate:'gaode', callnative:'0'
+    }) : 'https://api.map.baidu.com/direction?' + new URLSearchParams({
+      origin:a.name,destination:b.name,mode:(mode || 'DRIVING').toLowerCase(),region:city.value,output:'html',src:'travel-assistant'
+    })
+  }))
+})
 const poolCount=computed(()=>{ const used=new Set((ui.draft?.dailySchedules || []).flatMap(d=>(d.items || []).map(i=>i.name))); return (ui.draft?.candidates || []).filter(c=>!used.has(c.name)).length; });
-const {live,amap,points,note,scenicOn,scenic,pins,transform,dragging,zoom,wheel,down,move,up,reset,select,toggleScenic,mount}=usePlannerMap();
+const {live,amap,points:scheduled,note,scenicOn,scenic,pins,transform,dragging,zoom,wheel,down,move,up,reset,select,toggleScenic,mount}=usePlannerMap();
+const requested = computed(() => requestedStops(
+  ui.messages.findLast(m=>m.role==='user')?.text, Number(ui.mapFocus.day), scheduled.value))
+const preview = ref(true)
+const previewing = computed(() => preview.value && requested.value.length > 0 && amap.value && !unavailable.value)
+const points = computed(() => previewing.value ? requested.value : scheduled.value)
+function togglePreview() {
+  ui.selectedPoint = null
+  preview.value = !preview.value
+}
 const days=computed(()=>ui.draft?.dailySchedules || [])
 const lines=computed(()=>pins.value.slice(1).flatMap((pin,i)=>{
   const prev=pins.value[i]
@@ -103,9 +113,12 @@ function drawer(kind) { ui.drawer=kind; }
       <button v-for="d in days" :key="d.dayIndex" :aria-pressed="ui.mapFocus.day===d.dayIndex"
         @click="focusDay(d.dayIndex)">第{{d.dayIndex}}天</button>
     </nav>
-    <a v-if="routeLink" :href="routeLink" target="_blank" rel="noopener noreferrer">{{ui.mapFocus.mode==='WALKING'?'步行':'驾车'}}导航 ↗</a>
+    <button v-if="requested.length && amap && !unavailable" @click="togglePreview">{{previewing?'查看原计划':'预览指定路线'}}</button>
+    <a v-for="link in links" :key="link.label" :href="link.url" :title="link.title" target="_blank" rel="noopener noreferrer">{{link.label}} 导航 ↗</a>
   </div>
   <div class="map-note" role="status">
+    <span v-if="previewing">指定路线预览 · 含未排入景点 · </span>
+    <span v-else-if="ui.mapFocus.day && points.length===1">当天仅 1 站 · </span>
     {{unavailable || (amap===false && !live) ? '示意图 · 非实际位置' : note}}
     <button v-if="unavailable" class="map-retry" @click="retryMap">重试底图</button>
   </div>

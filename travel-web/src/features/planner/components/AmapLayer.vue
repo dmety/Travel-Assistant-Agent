@@ -36,6 +36,7 @@ import { plannerUi as ui } from '../../../stores/planner.js'
 
 const props = defineProps({ city: String, points: Array, scenicOn: Boolean })
 const emit = defineEmits(['scenic', 'note', 'route', 'unavailable'])
+import { dailyLegs } from '../routeDays.js'
 import BaiduBase from './BaiduBase.vue'
 const base = ref(null)
 const mode = ref('pending')
@@ -296,14 +297,57 @@ const nearby = computed(() => {
   }
   return labels
 })
-const path = computed(() => routePins.value.map((p,i,list) =>
-  (list[i-1]?.number === p.number-1 && list[i-1].day === p.day ? 'L' : 'M') + p.x + ' ' + p.y).join(' '))
+const modeNames = {DRIVING:'驾车', WALKING:'步行', CYCLING:'骑行', TRANSIT:'公交'}
+const travelMode = computed(() => {
+  const preferred = ui.draft?.planning?.details?.transportMode || ui.routeMode
+  return modeNames[ui.mapFocus.mode] ? ui.mapFocus.mode : modeNames[preferred] ? preferred : 'DRIVING'
+})
+const drawn = ref(new Set())
+const routing = ref(false)
+const segments = computed(() => dailyLegs(stops.value))
+const routeCache = new Map()
+watch([segments, live, travelMode], async ([legs, active, method], _, cleanup) => {
+  const remove = []
+  let stale = false
+  cleanup(() => { stale = true; remove.forEach(fn => fn()) })
+  drawn.value.clear()
+  routing.value = active && legs.length > 0
+  if (!routing.value) return
+  let cursor = 0
+  async function worker() {
+    while (!stale && cursor < legs.length) {
+      const [a,b] = legs[cursor++]
+      const key = JSON.stringify([city.value,method,a.lon,a.lat,b.lon,b.lat])
+      const line = routeCache.get(key) || await base.value.route(a,b,method,city.value)
+      if (stale) return
+      if (!line) continue
+      if (routeCache.size >= 120) routeCache.delete(routeCache.keys().next().value)
+      routeCache.set(key,line)
+      remove.push(base.value.drawRoute(line))
+      drawn.value.add(a.number)
+    }
+  }
+  await Promise.all([worker(),worker()])
+  if (!stale) routing.value = false
+}, {flush:'post'})
+const path = computed(() => dailyLegs(routePins.value)
+  .filter(([a]) => !drawn.value.has(a.number))
+  .map(([a,b]) => 'M'+a.x+' '+a.y+' L'+b.x+' '+b.y).join(' '))
 const info = computed(() => {
   if (mode.value === 'pending') return '正在加载百度地图…'
   if (!live.value && failed.value && !frame.value) return '高德底图暂不可用'
   if (!live.value && !frame.value) return '正在加载高德地图…'
   const missing = stops.value.filter(p => !p).length
-  return (live.value ? '百度地图 · ' : '高德地图 · ') + city.value + (missing ? ' · ' + missing + ' 处未定位' : routePins.value.length > 1 ? ' · 顺序连线，非导航' : '')
+  let text = (live.value ? '百度地图 · ' : '高德地图 · ') + city.value
+  if (missing) text += ' · ' + missing + ' 处未定位'
+  if (segments.value.length) {
+    if (routing.value) text += ' · 规划路线中…'
+    else {
+      if (drawn.value.size) text += ' · ' + modeNames[travelMode.value] + '路线 ' + drawn.value.size + ' 段'
+      if (drawn.value.size < segments.value.length) text += ' · 虚线仅示意'
+    }
+  }
+  return text
 })
 watch(info, text => emit('note', text), { immediate: true })
 // 已有底图时保留上一次成功结果。首次加载失败则由外层展示路线示意图。

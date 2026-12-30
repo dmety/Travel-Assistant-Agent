@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {numberedDays, planPosition, rememberDay} from '../src/features/planner/routeDays.js'
+import {requestedStops, dailyLegs, numberedDays, planPosition, rememberDay} from '../src/features/planner/routeDays.js'
 import {moveStop, undoStop} from '../src/features/planner/scheduleOrder.js'
 
 function itinerary() {
@@ -40,4 +40,24 @@ test('返回计划按草案记住选中日期，全程和新计划分别处理',
   rememberDay(draft,0)
   assert.equal(planPosition(draft),0)
   assert.equal(planPosition(null),0)
+})
+
+test('三站拆为两段，跨天和未定位点不连线', () => {
+  const stops = numberedDays({dailySchedules:[
+    {dayIndex:1,items:[{},{},{}]}, {dayIndex:2,items:[{},{}]}
+  ]}).flatMap(day => day.items)
+  const pairs = () => dailyLegs(stops).map(([a,b])=>[a.number,b.number])
+  assert.deepEqual(pairs(), [[1,2],[2,3],[4,5]])
+  stops[1] = null
+  assert.deepEqual(pairs(), [[4,5]])
+})
+
+test('指定日期多站预览不覆盖已排行程', () => {
+  const scheduled = [{name:'甲馆'}]
+  const text = '我第一天想去甲馆、乙园、丙门'
+  const preview = requestedStops(text,1,scheduled)
+  assert.deepEqual(preview.map(p=>p.name), ['甲馆','乙园','丙门'])
+  assert.equal(dailyLegs(preview).length,2)
+  assert.deepEqual(requestedStops(text,2,scheduled),[])
+  assert.deepEqual(scheduled,[{name:'甲馆'}])
 })

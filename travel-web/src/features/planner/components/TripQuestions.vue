@@ -81,19 +81,17 @@ function submit() {
         <small aria-live="polite">{{form.departDate ? '→ '+returnDay(form.departDate,form.days).slice(5)+' 返程' : '自动计算返程'}}</small>
       </div>
     </label>
-    <label>同行人数<select v-model="form.travelers">
-      <option :value="undefined">待定</option>
-      <option v-for="n in 30" :key="n" :value="n">{{n}} 人</option>
-    </select></label>
-    <label>总预算<select v-model="form.budget">
-      <option :value="undefined">待定</option>
-      <option v-for="n in [...new Set([form.budget,500,1000,2000,3000,5000,8000,10000,15000,20000,30000].filter(Boolean))]" :key="n" :value="n">¥{{n}}</option>
-    </select></label>
+    <label>同行人数（人）
+      <input v-model.number="form.travelers" type="number" min="1" max="30" step="1" inputmode="numeric" placeholder="待定">
+    </label>
+    <label>总预算（{{form.currency || '元'}}）
+      <input v-model.number="form.budget" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="待定">
+    </label>
     <details><summary>老人和儿童</summary>
       <div class="guests">
         <label v-for="k in ['seniors','children']" :key="k">{{k==='seniors'?'老人':'儿童'}}<select v-model="form.details[k]">
           <option :value="undefined">待定</option>
-          <option v-for="n in (form.travelers||30)+1" :value="n-1" :key="n">{{n-1}} 人</option>
+          <option v-for="n in Math.min(30, Math.max(1, Math.floor(form.travelers || 30))) + 1" :value="n-1" :key="n">{{n-1}} 人</option>
         </select></label>
       </div>
     </details>
@@ -113,6 +111,7 @@ header button:hover{background:var(--sheet);color:var(--forest)}
 label,small,summary{font-size:12px;color:var(--sub)}
 label span{margin-left:6px}
 select,input{display:block;width:100%;min-width:0;margin-top:4px;padding:0 8px;border-radius:10px;border:1px solid var(--line);height:38px;background:var(--sheet);color:var(--ink);cursor:pointer;font:inherit;font-size:14px}
+input[type=number]{cursor:text}
 select:focus-visible,input:focus-visible{outline-color:var(--forest)}
 .dates{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .dates input{width:auto;min-width:135px;flex:1}

@@ -35,7 +35,7 @@ function addReply(reply,cards=[],disclaimers=[]) {
       const draft=draftFrom(c.data);
       if (!draft) continue;
       draftState={...state}; draftPrompt=lastText;
-      ui.draftCity=ui.city; ui.draft=draft; ui.savedId=''; ui.canExport=false;
+      ui.routeMode=state.planning?.details?.transportMode; ui.draftCity=ui.city; ui.draft=draft; ui.savedId=''; ui.canExport=false;
       ui.showActions=!!draft.dailySchedules?.length; ui.canPdf=!!(draft.guideText || draft.advice);
       ui.draftStatus='草案未保存'; ui.selectedPoint=null; ui.mapFocus={day:0,mode:'OVERVIEW'};
     }
@@ -229,7 +229,7 @@ export async function applyDates(departDate,returnDate) {
     state={...source,city:destination,days,planning};
     draftState={...state,departDate,returnDate};
     titleFrom(draftState);
-    Object.assign(ui,{draft,draftCity:destination,selectedPoint:null,mapFocus:{day:0,mode:'OVERVIEW'},
+    Object.assign(ui,{draft,routeMode:planning?.details?.transportMode,draftCity:destination,selectedPoint:null,mapFocus:{day:0,mode:'OVERVIEW'},
       savedId:'',canExport:false,canPdf:!!(draft.guideText || draft.advice),showActions:true,draftStatus:'草案未保存',drawer:''});
     notify('已更新行程日期，确认后可保存');
   } finally { ui.busy=false; }
