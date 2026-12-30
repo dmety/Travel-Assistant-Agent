@@ -126,19 +126,25 @@ public class DeepSeekClient {
         return visionModel;
     }
 
+    // 普通文本请求从 complete() 开始，下面的两个方法分别负责构造请求体和发送 HTTP 请求。
     /**
      * 发起一次对话补全，返回助手文本。
      *
      * @throws AgentUnavailableException 未配置密钥、调用失败或响应无法解析
      */
     public String complete(String systemPrompt, String userPrompt) {
-        Map<String, Object> body = baseBody(800);
+        // 1. 设置模型参数，按顺序放入系统提示词和用户消息。
+        Map<String, Object> body = baseBody(800, model);
         body.put(
                 "messages",
                 List.of(
                         Map.of("role", "system", "content", systemPrompt),
                         Map.of("role", "user", "content", userPrompt)));
+
+        // 2. 发送请求，等待完整的 JSON 响应。
         JsonNode root = post(body);
+
+        // 3. 从第一条候选回复中提取正文。
         JsonNode content = root.path("choices").path(0).path("message").path("content");
         if (content.isMissingNode() || content.asText("").isBlank()) {
             throw new AgentUnavailableException("模型返回内容为空");
@@ -146,6 +152,50 @@ public class DeepSeekClient {
         return content.asText().strip();
     }
 
+    /** 构造通用模型参数，默认关闭流式输出。 */
+    private Map<String, Object> baseBody(int maxTokens, String modelOverride) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", modelOverride == null || modelOverride.isBlank() ? model : modelOverride);
+        body.put("temperature", 0.3);
+        body.put("max_tokens", Math.min(Math.max(maxTokens, 200), 2000));
+        body.put("stream", false);
+        return body;
+    }
+
+    /** 使用 Bearer 认证发送 JSON，返回完整响应体。 */
+    private JsonNode post(Map<String, Object> body) {
+        if (!configured()) {
+            throw new AgentUnavailableException("未配置模型密钥（环境变量 DEEPSEEK_API_KEY），本次结果不含模型建议");
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(apiKey);
+        long started = System.nanoTime();
+        try {
+            ResponseEntity<JsonNode> response =
+                    restTemplate.postForEntity(
+                            baseUrl + "/chat/completions",
+                            new HttpEntity<>(body, headers),
+                            JsonNode.class);
+            JsonNode root = response.getBody();
+            if (root == null) {
+                throw new AgentUnavailableException("模型返回空响应");
+            }
+            long elapsedMs = (System.nanoTime() - started) / 1_000_000;
+            recordUsage(root, elapsedMs);
+            return root;
+        } catch (HttpStatusCodeException e) {
+            String why = explain(e);
+            recordError(why);
+            throw new AgentUnavailableException(why, e);
+        } catch (RestClientException e) {
+            String why = "模型服务请求失败：" + brief(e.getMessage());
+            recordError(why);
+            throw new AgentUnavailableException(why, e);
+        }
+    }
+
+    /** 记一次失败（用于失败率统计）；不记录密钥等敏感细节。 */
     /** 模型要求调用的一次工具：{@code arguments} 是 JSON 字符串，不保证合法。 */
     public record ToolCall(String id, String name, String arguments) {}
 
@@ -377,53 +427,6 @@ public class DeepSeekClient {
         return false;
     }
 
-    private Map<String, Object> baseBody(int maxTokens) {
-        return baseBody(maxTokens, model);
-    }
-
-    private Map<String, Object> baseBody(int maxTokens, String modelOverride) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", modelOverride == null || modelOverride.isBlank() ? model : modelOverride);
-        body.put("temperature", 0.3);
-        body.put("max_tokens", Math.min(Math.max(maxTokens, 200), 2000));
-        body.put("stream", false);
-        return body;
-    }
-
-    /** 统一的请求与错误翻译，两条调用路径共用。 */
-    private JsonNode post(Map<String, Object> body) {
-        if (!configured()) {
-            throw new AgentUnavailableException("未配置模型密钥（环境变量 DEEPSEEK_API_KEY），本次结果不含模型建议");
-        }
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(apiKey);
-        long started = System.nanoTime();
-        try {
-            ResponseEntity<JsonNode> response =
-                    restTemplate.postForEntity(
-                            baseUrl + "/chat/completions",
-                            new HttpEntity<>(body, headers),
-                            JsonNode.class);
-            JsonNode root = response.getBody();
-            if (root == null) {
-                throw new AgentUnavailableException("模型返回空响应");
-            }
-            long elapsedMs = (System.nanoTime() - started) / 1_000_000;
-            recordUsage(root, elapsedMs);
-            return root;
-        } catch (HttpStatusCodeException e) {
-            String why = explain(e);
-            recordError(why);
-            throw new AgentUnavailableException(why, e);
-        } catch (RestClientException e) {
-            String why = "模型服务请求失败：" + brief(e.getMessage());
-            recordError(why);
-            throw new AgentUnavailableException(why, e);
-        }
-    }
-
-    /** 记一次失败（用于失败率统计）；不记录密钥等敏感细节。 */
     private void recordError(String why) {
         errorCount.incrementAndGet();
         lastError = why;
