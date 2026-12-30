@@ -485,4 +485,26 @@ class IntentParserTest {
         verify(model).complete(anyString(), prompt.capture());
         assertThat(prompt.getValue()).doesNotContain("第 11 句话").contains("第 19 句话");
     }
+
+    @Test
+    void offlineTripQuantitiesDoNotBecomePartOfThePlace() {
+        when(model.configured()).thenReturn(false);
+        when(places.resolve(anyString(), anyList()))
+                .thenReturn(PlaceResolution.miss("", "", List.of()));
+        for (String text : List.of("杭州两日游，想走得悠闲一点", "杭州2日游", "杭州两天", "杭州2天")) {
+            var result = parser.parse(text);
+            assertThat(result.destination()).as(text).isEqualTo("杭州");
+            assertThat(result.days()).as(text).isEqualTo(2);
+        }
+        var trip = parser.parse("武汉三天两人预算三千元");
+        assertThat(trip.destination()).isEqualTo("武汉");
+        assertThat(trip.days()).isEqualTo(3);
+        assertThat(trip.travelers()).isEqualTo(2);
+        assertThat(trip.budget()).isEqualByComparingTo("3000");
+        assertThat(parser.parse("三亚十二天三个人预算1.5万").destination()).isEqualTo("三亚");
+        assertThat(parser.parse("十堰十二天三个人预算1.5万").days()).isEqualTo(12);
+        assertThat(parser.parse("武汉4月5日出发").days()).isNull();
+        assertThat(parser.parse("武汉3天人均预算两千元").budget()).isNull();
+        assertThat(parser.parse("武汉两天预算5k").budget()).isEqualByComparingTo("5000");
+    }
 }

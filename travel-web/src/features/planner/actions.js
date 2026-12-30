@@ -23,6 +23,12 @@ function draftFrom(env) {
   return f ? {...f.value, advice:f.value.advice || r.advice, guideText:f.value.guideText || f.value.advice || r.advice} : null;
 }
 function addReply(reply,cards=[],disclaimers=[]) {
+  const emptyPlan=cards.find(c=>c.type==='envelope' && c.intent==='PLAN_DRAFT'
+    && !draftFrom(c.data)?.dailySchedules?.some(day=>day.items?.length));
+  if (emptyPlan) {
+    cards=cards.filter(c=>c!==emptyPlan);
+    reply='还没有可安排的景点，请确认目的地和天数，或换个城市重试。';
+  }
   ui.messages.push({role:'assistant',text:reply || '',cards,disclaimers});
   const forecast=cards.find(c=>c.type==='weather')?.data;
   remember('assistant',reply || (forecast ? '已展示'+forecast.city+'逐日天气预报。' : ''));
@@ -33,7 +39,7 @@ function addReply(reply,cards=[],disclaimers=[]) {
     }
     if (c.type === 'envelope' && c.intent !== 'FOOD_RECOMMEND') {
       const draft=draftFrom(c.data);
-      if (!draft) continue;
+      if (!draft?.dailySchedules?.some(day=>day.items?.length)) continue;
       draftState={...state}; draftPrompt=lastText;
       ui.routeMode=state.planning?.details?.transportMode; ui.draftCity=ui.city; ui.draft=draft; ui.savedId=''; ui.canExport=false;
       ui.showActions=!!draft.dailySchedules?.length; ui.canPdf=!!(draft.guideText || draft.advice);

@@ -136,6 +136,20 @@ def main():
                 check(request(other, base, '/api/login', other_credentials, form=True)[0] == 200, 'login second order owner')
                 check(request(other, base, order_path)[0] == 403, 'other account cannot read order')
                 check(request(other, base, '/api/demo-orders')[1] == [], 'orders isolated by owner')
+
+                wishes = '/api/wishes'
+                wish = {'city': '武汉', 'name': '黄鹤楼'}
+                remove_wish = wishes + '?' + urllib.parse.urlencode(wish)
+                check(request(stranger, base, wishes)[0] == 401, 'anonymous cannot read wishes')
+                check(request(owner, base, wishes, wish, method='PUT')[0] == 200, 'save wish')
+                check(request(owner, base, wishes, wish, method='PUT')[0] == 200, 'repeat wish')
+                check(request(other, base, wishes) == (200, []), 'wishes isolated by owner')
+                check(request(other, base, remove_wish, method='DELETE')[0] == 200,
+                      'removing an absent wish is idempotent')
+                code, parsed = request(owner, base, '/api/intent/parse', {'text': '杭州两日游，想走得悠闲一点'})
+                check(code == 200 and parsed['city'] in ('杭州', '杭州市') and parsed['days'] == 2,
+                      'Hangzhou shortcut resolves the city and duration')
+
                 code, failed = request(owner, base, '/api/demo-orders',
                     {'attractionName': '回归测试景点', 'productCode': 'DEMO_ADMISSION', 'quantity': 1})
                 failed_path = '/api/demo-orders/' + failed['id']
@@ -397,6 +411,11 @@ def main():
                 base = start()
                 owner = client()
                 check(request(owner, base, '/api/login', credentials, form=True)[0] == 200, 'account survives actual process restart')
+                code, saved_wishes = request(owner, base, wishes)
+                check(code == 200 and len(saved_wishes) == 1
+                      and all(saved_wishes[0][key] == value for key, value in wish.items()),
+                      'one private wish survives duplicate writes and restart')
+                check(request(owner, base, remove_wish, method='DELETE')[0] == 200, 'remove wish')
                 check(request(owner, base, order_path)[1]['ticketStatus'] == 'DEMO_VOIDED', 'sandbox refund survives process restart')
                 check(request(owner, base, path)[1]['title'] == 'restart-check', 'itinerary survives actual process restart')
                 restored = request(owner, base, path)[1]
@@ -418,6 +437,7 @@ def main():
                 owner = client()
                 request(owner, base, '/api/login', credentials, form=True)
                 check(request(owner, base, path)[0] == 404, 'deleted itinerary stays absent after restart')
+                check(request(owner, base, wishes) == (200, []), 'removed wish stays absent after restart')
             except Exception:
                 log.flush()
                 print('SERVER LOG (tail):', flush=True)

@@ -16,6 +16,7 @@ import java.util.Iterator;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * 删除类写操作的<b>写时复制（COW）</b>不变量（缺陷 F4，确定性复现）。
@@ -175,5 +176,22 @@ class StoreCopyOnWriteTest {
         Field f = store.getClass().getDeclaredField(field);
         f.setAccessible(true);
         return (List<T>) f.get(store);
+    }
+
+    @Test
+    void wishesSurviveReloadAndKeepOwnersSeparate(@TempDir Path dir) throws Exception {
+        var mapper = new ObjectMapper();
+        var store = new JsonWishStore(mapper, dir.toString());
+        var first = new WishStore.Place("武汉", "黄鹤楼", null, null, null);
+        var second = new WishStore.Place("杭州", "西湖", null, null, null);
+        store.save("alice", first);
+        store.save("alice", first);
+        store.save("alice", second);
+        store.remove("bob", first.city(), first.name());
+        var restored = new JsonWishStore(mapper, dir.toString());
+        assertThat(restored.list("bob")).isEmpty();
+        assertThat(restored.list("alice")).containsExactly(second, first);
+        restored.remove("alice", second.city(), second.name());
+        assertThat(new JsonWishStore(mapper, dir.toString()).list("alice")).containsExactly(first);
     }
 }

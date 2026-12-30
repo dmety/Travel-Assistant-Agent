@@ -34,21 +34,27 @@ final class QiniuMedia {
     private final List<HomeFilmController.Film> films = new ArrayList<>();
     private final Map<String, String> objects = new HashMap<>();
 
-    QiniuMedia(ObjectMapper mapper,
+    QiniuMedia(
+            ObjectMapper mapper,
             @Value("${travel.data-directory:./data}") String dir,
             @Value("${QINIU_MEDIA_BASE:http://tqsotnwf2.hn-bkt.clouddn.com/media/}") String base,
             @Value("${QINIU_ACCESS_KEY:}") String access,
-            @Value("${QINIU_SECRET_KEY:}") String secret) throws IOException {
+            @Value("${QINIU_SECRET_KEY:}") String secret)
+            throws IOException {
         this.base = base.endsWith("/") ? base : base + "/";
         this.access = access;
         this.secret = secret;
         if (!enabled()) return;
         URI uri = URI.create(this.base);
-        if (uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null
-                || uri.getFragment() != null || !Set.of("https", "http").contains(uri.getScheme())) {
+        if (uri.getHost() == null
+                || uri.getUserInfo() != null
+                || uri.getQuery() != null
+                || uri.getFragment() != null
+                || !Set.of("https", "http").contains(uri.getScheme())) {
             throw new IllegalArgumentException("Invalid QINIU_MEDIA_BASE");
         }
-        for (String index : List.of("spot-guides.json", "spot-covers.json", "spot-wiki-covers.json")) {
+        for (String index :
+                List.of("spot-guides.json", "spot-covers.json", "spot-wiki-covers.json")) {
             Path path = Path.of(dir, index);
             if (!Files.isRegularFile(path)) continue;
             var rows = mapper.readTree(path.toFile());
@@ -82,25 +88,49 @@ final class QiniuMedia {
         for (String suffix : List.of(".720.mp4", ".1080.mp4")) {
             objects.put(stem + suffix, version + "-" + stem + suffix);
         }
-        films.add(new HomeFilmController.Film(stem + ".mp4", version, true, true, source,
-                Map.of("720", version, "1080", version)));
+        films.add(
+                new HomeFilmController.Film(
+                        stem + ".mp4",
+                        version,
+                        true,
+                        true,
+                        source,
+                        Map.of("720", version, "1080", version)));
     }
 
-    boolean enabled() { return !access.isBlank() && !secret.isBlank(); }
-    boolean hasImage(String file) { return images.contains(file); }
-    String filmObject(String file) { return objects.get(file); }
-    List<HomeFilmController.Film> films() { return List.copyOf(films); }
+    boolean enabled() {
+        return !access.isBlank() && !secret.isBlank();
+    }
+
+    boolean hasImage(String file) {
+        return images.contains(file);
+    }
+
+    String filmObject(String file) {
+        return objects.get(file);
+    }
+
+    List<HomeFilmController.Film> films() {
+        return List.copyOf(films);
+    }
 
     ResponseEntity<FileSystemResource> redirect(String object) {
-        String url = base + UriUtils.encodePathSegment(object, StandardCharsets.UTF_8)
-                + "?e=" + Instant.now().plusSeconds(1800).getEpochSecond();
+        String url =
+                base
+                        + UriUtils.encodePathSegment(object, StandardCharsets.UTF_8)
+                        + "?e="
+                        + Instant.now().plusSeconds(1800).getEpochSecond();
         try {
             Mac mac = Mac.getInstance("HmacSHA1");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
-            String signature = Base64.getUrlEncoder().encodeToString(mac.doFinal(url.getBytes(StandardCharsets.UTF_8)));
-            return ResponseEntity.status(307).cacheControl(CacheControl.noStore())
+            String signature =
+                    Base64.getUrlEncoder()
+                            .encodeToString(mac.doFinal(url.getBytes(StandardCharsets.UTF_8)));
+            return ResponseEntity.status(307)
+                    .cacheControl(CacheControl.noStore())
                     .header("Referrer-Policy", "no-referrer")
-                    .location(URI.create(url + "&token=" + access + ":" + signature)).build();
+                    .location(URI.create(url + "&token=" + access + ":" + signature))
+                    .build();
         } catch (GeneralSecurityException ex) {
             throw new IllegalStateException("Qiniu signing unavailable", ex);
         }

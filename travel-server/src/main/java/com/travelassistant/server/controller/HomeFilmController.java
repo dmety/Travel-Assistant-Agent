@@ -26,7 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** Public playback copies only. Raw footage and download archives stay outside this directory. */
 @RestController
 public class HomeFilmController {
-    @Autowired(required = false) QiniuMedia cloud;
+    @Autowired(required = false)
+    QiniuMedia cloud;
 
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,99}");
     private final Path data;
@@ -48,7 +49,8 @@ public class HomeFilmController {
 
     private static final List<String> HEIGHTS = List.of("720", "1080");
 
-    // Only accept renditions bound to an existing source. A replacement invalidates its local cache.
+    // Only accept renditions bound to an existing source. A replacement invalidates its local
+    // cache.
     private Path rendition(Path root, String file, String sourceVersion) {
         if (version(root, file).isPresent()) {
             return root.resolve(file);
@@ -168,7 +170,8 @@ public class HomeFilmController {
         }
         String stem = file.substring(0, file.length() - ext.length());
         int dot = stem.lastIndexOf('.');
-        boolean variant = ext.equals(".mp4") && dot > 0 && HEIGHTS.contains(stem.substring(dot + 1));
+        boolean variant =
+                ext.equals(".mp4") && dot > 0 && HEIGHTS.contains(stem.substring(dot + 1));
         if (variant) {
             stem = stem.substring(0, dot);
         }

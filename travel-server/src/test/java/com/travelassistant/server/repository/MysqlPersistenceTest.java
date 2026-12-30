@@ -547,8 +547,8 @@ class MysqlPersistenceTest {
     void wishesAreIdempotentAndPrivate() {
         jdbc.execute(
                 "CREATE TABLE travel_wishes(id BIGINT AUTO_INCREMENT PRIMARY KEY, owner VARCHAR(191), city VARCHAR(100), name VARCHAR(255), tag VARCHAR(120), description TEXT, image VARCHAR(512), UNIQUE(owner,city,name))");
-        var wishes = new WishController(jdbc);
-        var place = new WishController.Place("武汉", "黄鹤楼", "历史人文", null, null);
+        var wishes = new WishController(new MysqlWishStore(jdbc));
+        var place = new WishStore.Place("武汉", "黄鹤楼", "历史人文", null, null);
         wishes.save(() -> "alice", place);
         wishes.save(() -> "alice", place);
         assertThat(wishes.list(() -> "bob")).isEmpty();

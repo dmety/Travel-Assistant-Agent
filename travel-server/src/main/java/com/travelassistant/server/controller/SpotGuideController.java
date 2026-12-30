@@ -23,7 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** 只读本地索引。离线采集程序原子更新索引，浏览景点不会调用外部服务。 */
 @RestController
 public class SpotGuideController {
-    @Autowired(required = false) QiniuMedia cloud;
+    @Autowired(required = false)
+    QiniuMedia cloud;
 
     private static final Pattern IMAGE_NAME = Pattern.compile("[a-f0-9]{64}[.](jpg|png|webp)");
     private final Path images;
@@ -148,7 +149,8 @@ public class SpotGuideController {
             if (!points.isEmpty()) return List.copyOf(points);
         }
         JsonNode cover = covers.get(key);
-        if (!cover.hasNonNull("local") || !available(cover.path("local").asText())) cover = wikiCovers.get(key);
+        if (!cover.hasNonNull("local") || !available(cover.path("local").asText()))
+            cover = wikiCovers.get(key);
         if (cover.hasNonNull("local")) return List.of(cover);
         return List.of();
     }

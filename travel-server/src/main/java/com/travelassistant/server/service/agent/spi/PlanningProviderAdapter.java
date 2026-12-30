@@ -61,13 +61,18 @@ final class PlanningProviderAdapter {
         for (DraftQuestion question : draft.questions()) {
             unknown.add(question.field());
         }
-        // 既没有候选也没有模型建议时才降级，避免把「空草案」报成 OK
-        boolean hasContent =
-                !draft.candidates().isEmpty()
-                        || (draft.advice() != null && !draft.advice().isBlank());
+        boolean hasSchedule =
+                draft.dailySchedules().stream().anyMatch(day -> !day.items().isEmpty());
+        String advice = null;
+        if (hasSchedule) {
+            advice = SAFE_ADVICE;
+        } else if (!draft.candidates().isEmpty()
+                || (draft.advice() != null && !draft.advice().isBlank())) {
+            advice = "暂未生成逐日安排，请确认目的地和天数，已有建议见结构化内容。";
+        }
         return result(
                 context,
-                hasContent ? SAFE_ADVICE : null,
+                advice,
                 unknown.stream().limit(rules.limit("maxUnknownFields")).toList(),
                 draft.notices().stream().distinct().limit(rules.limit("maxNotices")).toList(),
                 List.of(draftSummary(draft)));

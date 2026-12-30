@@ -5,8 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -24,7 +26,6 @@ class HomeFilmControllerTest {
         Files.writeString(root.resolve("01-山.1080.mp4"), "large");
         Files.writeString(root.resolve("01-山.480.mp4"), "unlisted");
         Files.writeString(root.resolve("02.720.mp4"), "orphan");
-        Files.createSymbolicLink(root.resolve("03.mp4"), clip);
         assertThat(controller.list().getBody()).hasSize(1);
         assertThat(controller.list().getBody().get(0).variants()).containsOnlyKeys("720", "1080");
         String url = "/api/attractions/home-film";
@@ -39,7 +40,31 @@ class HomeFilmControllerTest {
                 new String[] {"01-山.720.mp4", "01-山.480.mp4", "02.720.mp4", "../01-山.1080.mp4"}) {
             mvc.perform(get(url).param("file", file)).andExpect(status().isNotFound());
         }
-        Files.delete(root.resolve("01-山.1080.mp4"));
+    }
+
+    @Test
+    void rejectsLinkedFilmsAndRenditions(@TempDir Path data) throws Exception {
+        var controller = new HomeFilmController(data.toString(), new ObjectMapper());
+        Path legacy = Files.createDirectory(data.resolve("home-films"));
+        Path clip = Files.writeString(legacy.resolve("01-山.mp4"), "master");
+        try {
+            Files.createSymbolicLink(legacy.resolve("02-link.mp4"), clip);
+        } catch (FileSystemException e) {
+            // Windows 未授予创建符号链接权限时，仍保留其余播放和文件访问测试。
+            if (java.io.File.separatorChar != '\\'
+                    || e.getReason() == null
+                    || !e.getReason().matches("(?i).*(特权|privilege).*")) {
+                throw e;
+            }
+            Assumptions.abort("Windows 当前用户没有创建符号链接的权限");
+        }
+        assertThat(controller.list().getBody()).hasSize(1);
+        assertThat(controller.media("02-link.mp4").getStatusCode().value()).isEqualTo(404);
+        Path root = Files.createDirectory(data.resolve("home-playback"));
+        clip = Files.writeString(root.resolve("01-山.mp4"), "master");
+        Files.createSymbolicLink(root.resolve("03.mp4"), clip);
+        assertThat(controller.list().getBody()).hasSize(1);
+        assertThat(controller.media("03.mp4").getStatusCode().value()).isEqualTo(404);
         Files.createSymbolicLink(root.resolve("01-山.1080.mp4"), clip);
         assertThat(controller.list().getBody().get(0).variants()).isEmpty();
         assertThat(controller.media("01-山.1080.mp4").getStatusCode().value()).isEqualTo(404);
@@ -69,7 +94,6 @@ class HomeFilmControllerTest {
         Path clip = Files.writeString(root.resolve("01-山.mp4"), "frames");
         Files.writeString(root.resolve("credits.json"), "{\"01-山.mp4\":\"m-123\"}");
         Files.writeString(root.resolve("01-山.thumb.jpg"), "thumb");
-        Files.createSymbolicLink(root.resolve("02-link.mp4"), clip);
         Files.createFile(root.resolve("empty.mp4"));
         var first = controller.list().getBody();
         assertThat(first).hasSize(1);
@@ -79,8 +103,7 @@ class HomeFilmControllerTest {
         mvc.perform(get(url).param("file", "01-山.mp4").header("Range", "bytes=0-2"))
                 .andExpect(status().isPartialContent())
                 .andExpect(content().bytes("fra".getBytes()));
-        for (String name :
-                new String[] {"../01-山.mp4", "credits.json", "02-link.mp4", "01-山.jpg"}) {
+        for (String name : new String[] {"../01-山.mp4", "credits.json", "01-山.jpg"}) {
             mvc.perform(get(url).param("file", name)).andExpect(status().isNotFound());
         }
         Files.writeString(clip, "replaced");

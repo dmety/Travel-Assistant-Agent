@@ -16,33 +16,17 @@ import java.util.regex.Pattern;
 /**
  * 没有模型可用时的降级解析。
  *
- * <p>定位：**不是主力路径**。主力是模型（能听懂「带爸妈」「下周六」「六千」这类说法）， 这里只保证「不配密钥 / 模型抖动」时对话页仍然能用基本句式——「武汉 3 天 2 人预算
- * 5000」。 因此规则故意写得保守：认不出来就给 {@code null}，绝不猜，猜错的槽位比没有槽位更糟。
+ * <p>模型不可用时识别常用地名、日期、人数与预算，例如「武汉三天两人预算 5000」。 因此规则故意写得保守：认不出来就给 {@code null}，绝不猜，猜错的槽位比没有槽位更糟。
  */
 final class IntentRules {
 
-    /** 中文数字只到十：再大的天数会走「数字」分支或被上限截断。 */
-    private static final Map<Character, Integer> CN_NUM =
-            Map.ofEntries(
-                    Map.entry('一', 1),
-                    Map.entry('二', 2),
-                    Map.entry('两', 2),
-                    Map.entry('三', 3),
-                    Map.entry('四', 4),
-                    Map.entry('五', 5),
-                    Map.entry('六', 6),
-                    Map.entry('七', 7),
-                    Map.entry('八', 8),
-                    Map.entry('九', 9),
-                    Map.entry('十', 10));
-
-    private static final Pattern DAYS_ARABIC = Pattern.compile("(\\d{1,2})\\s*天");
-    private static final Pattern DAYS_CN = Pattern.compile("([一两二三四五六七八九十])\\s*天");
-    private static final Pattern PEOPLE_ARABIC = Pattern.compile("(\\d{1,2})\\s*[个人位]");
+    // 只在数量单位前识别数字，保留“三亚”“十堰”等地名。单独的“日”可能是日期。
+    private static final String COUNT =
+            "(?<![0-9零一二两三四五六七八九十百千万第])([0-9]{1,2}|[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])\\s*";
+    private static final Pattern DAYS = Pattern.compile(COUNT + "(?:天(?!津|门|气)|日游)");
+    private static final Pattern PEOPLE = Pattern.compile(COUNT + "(?:个?人(?!文|民)|位)");
     private static final Pattern PEOPLE_CN_FAMILY = Pattern.compile("一家([一两二三四五六])口");
-    private static final Pattern BUDGET_WITH_MARK =
-            Pattern.compile("预算[^，。！？,.!?]{0,6}?(\\d+(?:\\.\\d+)?)\\s*(万|千|k|K)?");
-    private static final Pattern MONEY = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(万|千)?\\s*(?:元|块)");
+    private static final Pattern NIGHTS = Pattern.compile(COUNT + "晚");
     private static final Pattern ISO_DATE = Pattern.compile("(\\d{4})-(\\d{1,2})-(\\d{1,2})");
     private static final Pattern CN_DATE = Pattern.compile("(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*[日号]");
 
@@ -126,7 +110,7 @@ final class IntentRules {
                 firstPlaceHint(t),
                 days,
                 travelers(t),
-                budget(t),
+                TravelBudget.budgetFromText(t),
                 TravelIntent.CURRENCY_CNY,
                 preferences(t),
                 depart,
@@ -140,10 +124,13 @@ final class IntentRules {
 
     /** 从整句里抠出 1~3 个可能的片段，交给地名服务核实；不是最终结论。 */
     static List<String> placeHints(String text) {
+        String quantities = DAYS.matcher(text == null ? "" : text).replaceAll(" ");
+        quantities = PEOPLE.matcher(quantities).replaceAll(" ");
+        quantities = PEOPLE_CN_FAMILY.matcher(quantities).replaceAll(" ");
         String s =
-                String.valueOf(text == null ? "" : text)
-                        .replaceAll("\\d+\\s*(天|日|晚)", " ")
-                        .replaceAll("\\d+\\s*(人|位)", " ")
+                NIGHTS.matcher(quantities)
+                        .replaceAll(" ")
+                        .replaceAll("\\d+\\s*日", " ")
                         .replaceAll("预算[^，。！？\\s]*", " ")
                         .replaceAll(NOISE, " ")
                         .replaceAll("[，。！？、,.!?；;：:\\s]+", " ")
@@ -206,15 +193,17 @@ final class IntentRules {
         return TravelIntent.PLAN_DRAFT;
     }
 
+    private static Integer count(Matcher match) {
+        BigDecimal value = TravelBudget.budgetValue(match.group(1));
+        return value != null && value.compareTo(BigDecimal.valueOf(30)) <= 0
+                ? value.intValue()
+                : null;
+    }
+
     private static Integer days(String text) {
-        Matcher m = DAYS_ARABIC.matcher(text);
+        Matcher m = DAYS.matcher(text);
         if (m.find()) {
-            int n = Integer.parseInt(m.group(1));
-            return n >= 1 && n <= 30 ? n : null;
-        }
-        m = DAYS_CN.matcher(text);
-        if (m.find()) {
-            return CN_NUM.get(m.group(1).charAt(0));
+            return count(m);
         }
         if (text.contains("一周") || text.contains("一星期") || text.contains("1周")) {
             return 7;
@@ -226,14 +215,13 @@ final class IntentRules {
     }
 
     private static Integer travelers(String text) {
-        Matcher m = PEOPLE_ARABIC.matcher(text);
+        Matcher m = PEOPLE.matcher(text);
         if (m.find()) {
-            int n = Integer.parseInt(m.group(1));
-            return n >= 1 && n <= 30 ? n : null;
+            return count(m);
         }
         m = PEOPLE_CN_FAMILY.matcher(text);
         if (m.find()) {
-            return CN_NUM.get(m.group(1).charAt(0));
+            return count(m);
         }
         if (text.contains("一个人") || text.contains("独自") || text.contains("就我一个")) {
             return 1;
@@ -248,26 +236,6 @@ final class IntentRules {
         // 「带爸妈」「带老人」只知道多了人，不知道具体几个：宁可留空让补问卡问，
         // 也不要瞎猜成 3 人（有的家庭是带一方父母，有的还带保姆）。
         return null;
-    }
-
-    private static BigDecimal budget(String text) {
-        Matcher m = BUDGET_WITH_MARK.matcher(text);
-        if (!m.find()) {
-            m = MONEY.matcher(text);
-            if (!m.find()) {
-                return null;
-            }
-        }
-        BigDecimal value = new BigDecimal(m.group(1));
-        String unit = m.groupCount() >= 2 ? m.group(2) : null;
-        if (unit != null) {
-            if (unit.equals("万")) {
-                value = value.multiply(BigDecimal.valueOf(10000));
-            } else {
-                value = value.multiply(BigDecimal.valueOf(1000));
-            }
-        }
-        return value.signum() > 0 ? value : null;
     }
 
     private static List<String> preferences(String text) {

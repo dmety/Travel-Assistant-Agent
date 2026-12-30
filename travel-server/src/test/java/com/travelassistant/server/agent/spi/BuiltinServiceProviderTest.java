@@ -207,6 +207,7 @@ class BuiltinServiceProviderTest {
         // 信封 advice 只留安全摘要：模型原文进 CONTENT fact，避免 S-03 / S-05 判违规
         assertNotNull(result.advice());
         assertTrue(result.advice().contains("结构化内容"));
+        assertFalse(result.advice().contains("已按景区知识库给出候选与逐日草案"));
         Fact draftFact =
                 result.facts().stream()
                         .filter(f -> "builtin.planning:draft-summary".equals(f.factId()))
