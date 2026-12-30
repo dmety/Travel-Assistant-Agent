@@ -32,6 +32,17 @@ function toggleFilm() {
 const themes = { auto: '跟随系统', light: '浅色', dark: '深色' };
 const route = useRoute();
 const router = useRouter();
+// 从图鉴发起操作时，取消登录也能回到原来的城市和景区。
+const previous = window.history.state?.back
+const fromAtlas = typeof previous === 'string' && /^\/explore(?:\?|$)/.test(previous)
+const intent = computed(() => {
+  if (typeof route.query.next !== 'string') return ''
+  const target = new URL(nextPath(),location.origin)
+  if (target.pathname === '/explore') return '登录后查看景区详情'
+  if (target.pathname !== '/planner') return ''
+  const city = target.searchParams.get('city')
+  return city && city.length <= 12 ? '登录后继续规划'+city+'行程' : '登录后进入行程工作台'
+})
 const tab = computed(() => route.query.mode === 'register' ? 'register' : 'login');
 const tabs = [
   { key: 'login', id: 'tabLogin', prefix: 'l', label: '登录', heading: '欢迎回来' },
@@ -111,7 +122,6 @@ function continueTrip() {
       <video v-if="film" ref="video" :src="videoUrl" :poster="film.image" muted loop playsinline
         :autoplay="autoplay" :preload="autoplay?'auto':'none'" @playing="playing=true" @pause="playing=false"
         @error="film.video!==fallback.video && (film=fallback)" />
-      <EscapeTitle />
       <div v-if="film" class="shot">
         <button type="button" :aria-label="playing?'暂停背景视频':'播放背景视频'" @click="toggleFilm">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" :d="playing?'M6 4h4v16H6zM14 4h4v16h-4z':'M6 3v18l15-9z'"/></svg>
@@ -124,7 +134,11 @@ function continueTrip() {
       </div>
     </aside>
     <header>
-      <RouterLink to="/" class="back">
+      <button v-if="fromAtlas" type="button" class="back" @click="router.back()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        返回图鉴
+      </button>
+      <RouterLink v-else to="/" class="back">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         返回首页
       </RouterLink>
@@ -139,6 +153,7 @@ function continueTrip() {
       <AccountMenu @signed-in="continueTrip" />
     </header>
 
+    <div class="login-mark"><EscapeTitle /></div>
     <main>
       <div class="auth">
         <h1 class="words">
@@ -180,8 +195,11 @@ function continueTrip() {
             </button>
           </form>
         </div>
-        <div class="message" role="status" :class="kind"><span v-if="message">{{ message }}</span></div>
-        <div class="demo"><RouterLink to="/demo">免登录体验</RouterLink></div>
+        <div class="message" role="status" :class="kind"><span v-if="message">{{ message }}</span><span v-else-if="intent" class="intent">{{ intent }}</span></div>
+        <div class="demo">
+          <button v-if="fromAtlas" type="button" @click="router.back()">继续浏览图鉴</button>
+          <RouterLink v-else to="/explore">免登录体验</RouterLink>
+        </div>
       </div>
     </main>
   </div>

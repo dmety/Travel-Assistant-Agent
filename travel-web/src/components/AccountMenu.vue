@@ -4,7 +4,7 @@ import { http } from '../services/http.js'
 
 // 工作台已有当前用户，其余入口按服务端会话显示头像。
 const props = defineProps({ username: String })
-const emit = defineEmits(['signed-in'])
+const emit = defineEmits(['signed-in', 'session'])
 const current = ref('')
 const name = computed(() => props.username ?? current.value)
 const root = ref(null)
@@ -21,6 +21,7 @@ async function refresh() {
   try {
     const { status, data } = await http.get('/api/account/me', { signal: request.signal })
     current.value = status === 200 ? data?.username || '' : ''
+    emit('session', Boolean(current.value))
     if (current.value) emit('signed-in')
     else open.value = false
   } catch {
