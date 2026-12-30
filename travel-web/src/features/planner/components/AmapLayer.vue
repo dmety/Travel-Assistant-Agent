@@ -36,6 +36,14 @@ import { plannerUi as ui } from '../../../stores/planner.js'
 
 const props = defineProps({ city: String, points: Array, scenicOn: Boolean })
 const emit = defineEmits(['scenic', 'note', 'route', 'unavailable'])
+import BaiduBase from './BaiduBase.vue'
+const base = ref(null)
+const mode = ref('pending')
+const revision = ref(0)
+function switchBase(next) {
+  mode.value = next
+  reset()
+}
 const canvas = ref(null)
 const frame = shallowRef(null)
 const loading = ref(false)
@@ -86,6 +94,7 @@ const layerStyle = computed(() => {
 })
 function moveTo(center, zoom, delay = 280) {
   if (disposed || !canvas.value?.clientWidth || !canvas.value.clientHeight) return
+  if (mode.value !== 'static') return
   viewport.value = { ...dimensions(), x: clamp(center.x, 0, 1), y: clamp(center.y, .002, .998), zoom: clamp(zoom, 3, 16) }
   clearTimeout(timer)
   pending?.abort()
@@ -136,6 +145,7 @@ async function loadImage() {
   }
 }
 function zoom(factor, x = 0, y = 0) {
+  if (mode.value === 'live') return base.value.zoom(factor)
   const v = viewport.value
   if (!v) return
   const level = clamp(v.zoom + Math.sign(factor - 1), 3, 16)
@@ -183,7 +193,9 @@ function reset() {
   }
   if (!center) return
   const pixels = world({zoom:level, ratio})
-  moveTo({ x: center.x, y: center.y + bottom / (2 * pixels) }, level, 100)
+  const target = { x: center.x, y: center.y + bottom / (2 * pixels) }
+  if (mode.value === 'live') base.value.center(coordinates(target), level)
+  else moveTo(target, level, 100)
 }
 watch(()=>ui.collapsed,reset,{flush:'post'})
 defineExpose({ zoom, reset })
@@ -244,7 +256,7 @@ watch([city, () => props.points, retry], async ([name, items], _, onCleanup) => 
   if (stale) return
   stops.value = results
   emit('route', results)
-  if (results.length || viewport.value) reset()
+  if (results.length || viewport.value || mode.value === 'live') reset()
 }, { immediate: true })
 
 watch([city, () => props.scenicOn], async ([name, enabled], _, onCleanup) => {
@@ -264,13 +276,19 @@ watch([city, () => props.scenicOn], async ([name, enabled], _, onCleanup) => {
   } catch { /* 底图和行程标记独立于景点服务 */ }
 }, { immediate: true })
 
+const live = computed(() => mode.value === 'live')
 function screen(p) {
+  if (live.value) {
+    revision.value
+    const {x,y} = base.value.pixel(p)
+    return {...p,x,y}
+  }
   const v = frame.value, pos = project(p)
   return { ...p, x: v.width * v.ratio + (pos.x - v.x) * world(v), y: v.height * v.ratio + (pos.y - v.y) * world(v) }
 }
-const routePins = computed(() => frame.value ? stops.value.map(p => p && screen(p)).filter(Boolean) : [])
+const routePins = computed(() => live.value || frame.value ? stops.value.map(p => p && screen(p)).filter(Boolean) : [])
 const nearby = computed(() => {
-  if (!frame.value) return []
+  if (!live.value && !frame.value) return []
   const labels = []
   for (const p of spots.value.map(screen)) {
     if (routePins.value.some(r => Math.hypot(r.x - p.x, r.y - p.y) < 70)) continue
@@ -281,10 +299,11 @@ const nearby = computed(() => {
 const path = computed(() => routePins.value.map((p,i,list) =>
   (list[i-1]?.number === p.number-1 && list[i-1].day === p.day ? 'L' : 'M') + p.x + ' ' + p.y).join(' '))
 const info = computed(() => {
-  if (failed.value && !frame.value) return '高德底图暂不可用'
-  if (!frame.value) return '正在加载高德地图…'
+  if (mode.value === 'pending') return '正在加载百度地图…'
+  if (!live.value && failed.value && !frame.value) return '高德底图暂不可用'
+  if (!live.value && !frame.value) return '正在加载高德地图…'
   const missing = stops.value.filter(p => !p).length
-  return '高德地图 · ' + city.value + (missing ? ' · ' + missing + ' 处未定位' : routePins.value.length > 1 ? ' · 顺序连线，非导航' : '')
+  return (live.value ? '百度地图 · ' : '高德地图 · ') + city.value + (missing ? ' · ' + missing + ' 处未定位' : routePins.value.length > 1 ? ' · 顺序连线，非导航' : '')
 })
 watch(info, text => emit('note', text), { immediate: true })
 // 已有底图时保留上一次成功结果。首次加载失败则由外层展示路线示意图。
@@ -295,6 +314,7 @@ onMounted(() => {
   observer = new ResizeObserver(() => {
     if (!canvas.value.clientWidth || !canvas.value.clientHeight) return
     const v = viewport.value
+    if (live.value) { revision.value++; return }
     if (!v || (v.w > 900) !== (canvas.value.clientWidth > 900)) reset()
     else if (v.w !== canvas.value.clientWidth || v.h !== canvas.value.clientHeight) moveTo(v, v.zoom)
   })
@@ -310,10 +330,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="amap" ref="canvas" :class="{ moving: drag }" :aria-busy="loading"
-       @wheel.prevent="wheel" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up">
-    <div v-if="frame" class="map-image" :style="layerStyle">
-      <img :src="frame.url" draggable="false" :alt="city + '高德地图'">
+  <div class="amap" ref="canvas" :class="{ moving: drag }" :aria-busy="loading">
+    <BaiduBase v-if="mode !== 'static'" ref="base" @ready="switchBase('live')" @change="revision++" @failed="switchBase('static')" />
+    <div v-else class="static-touch" @wheel.prevent="wheel" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></div>
+    <div v-if="live || frame" class="map-image" :class="{interactive:live}" :style="layerStyle">
+      <img v-if="frame" :src="frame.url" draggable="false" :alt="city + '高德地图'">
       <svg aria-hidden="true"><path :d="path"/></svg>
       <button v-for="p in nearby" :key="p.name" class="place" :title="p.name"
               :style="{left:p.x+'px',top:p.y+'px'}" @click="ui.selectedPoint=p">{{ p.name }}</button>
@@ -329,6 +350,9 @@ onBeforeUnmount(() => {
 .amap{position:absolute;inset:0;z-index:2;overflow:hidden;touch-action:none;cursor:grab}
 .moving{cursor:grabbing}
 .map-image{position:absolute;left:50%;top:50%;will-change:transform;overflow:hidden}
+.static-touch,.map-image.interactive{position:absolute;inset:0}
+.map-image{pointer-events:none}
+.map-image button{pointer-events:auto}
 .map-image img,.map-image svg{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
 .map-image img{filter:saturate(.72)}
 .map-image path{fill:none;stroke:#28536a;stroke-width:3;stroke-dasharray:7 6}
