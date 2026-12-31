@@ -1,6 +1,6 @@
 import { forecastReply, intakeHeader, intakeWeather } from './assistantWeather.js';
 import { scheduleOrder } from './scheduleOrder.js';
-import { http, request } from '../../services/http.js';
+import { http, request, streamChat } from '../../services/http.js';
 import { plannerUi as ui, notify, navigate } from '../../stores/planner.js';
 import { namedPlace, recommendations, cityCandidate, isCity, needsIdeas, shortCity } from './discovery.js';
 const post=(path,body)=>request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -90,7 +90,17 @@ export async function send(text,extra=null) {
   ui.messages.push({role:'user',text}); remember('user',text);
   try {
     let agent=null;
-    if (!extra) { try { agent=await post('/api/chat',{message:text.slice(0,300),history:previous,state}); } catch(e) { if (e.message === '登录已过期') throw e; } }
+    if (!extra) {
+      try {
+        agent=await streamChat({message:text.slice(0,300),history:previous,state},
+          partial => { ui.streamText=partial; });
+      } catch(e) {
+        if (ui.streamText || e.message === '登录已过期' || e.message.startsWith('账号已切换')) throw e;
+        // 尚未开始输出时沿用原来的意图解析回退。
+      } finally {
+        ui.streamText='';
+      }
+    }
     if (agent?.reply || agent?.cards?.length) {
       const s=agent.state;
       const intake=intakeHeader.test(agent.reply) && !agent.cards?.some(c=>c.intent==='PLAN_DRAFT');

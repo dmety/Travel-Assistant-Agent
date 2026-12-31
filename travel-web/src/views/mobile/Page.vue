@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue';
 import { useTheme } from '../../composables/useTheme.js';
-import { http, request } from '../../services/http.js';
+import { http, request, streamChat } from '../../services/http.js';
 const { mode, dark, cycle } = useTheme();
 const panel = ref('pLogin'), main = ref('pTrips'), profile = ref(null), trips = ref([]), messages = ref([]);
 const username = ref(''), password = ref(''), host = ref(''), error = ref(''), busy = ref(false);
@@ -49,10 +49,15 @@ async function logout() {
 async function sendChat() {
   const text = chatInput.value.trim(); if (!text || chatBusy.value) return;
   chat.value.push({who:'我',text}); chatInput.value = ''; chatBusy.value = true;
+  chat.value.push({who:'旅行助手',text:'正在分析…'});
+  const reply = chat.value.at(-1);
   try {
-    const d = await request('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:text}) });
-    chat.value.push({who:'旅行助手',text:d.reply || d.note || '小满暂时没法回答'});
-  } catch (e) { chat.value.push({who:'旅行助手',text:e.message}); }
+    const d = await streamChat({message:text}, partial => {
+      reply.text = partial;
+      nextTick(() => document.getElementById('chatLog')?.lastElementChild?.scrollIntoView({block:'nearest'}));
+    });
+    reply.text = d.reply || d.note || '小满暂时没法回答';
+  } catch (e) { reply.text = e.message; }
   finally { chatBusy.value = false; await nextTick(); document.getElementById('chatLog')?.lastElementChild?.scrollIntoView({block:'nearest'}); }
 }
 function dateRange(t) { return t.plan?.departDate && t.plan?.returnDate ? t.plan.departDate + ' ~ ' + t.plan.returnDate : '未设定日期'; }

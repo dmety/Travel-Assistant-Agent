@@ -75,6 +75,12 @@ function toggleSpeech() {
   try { if (listening.value) recognition.stop(); else recognition.start(); } catch { notify('语音输入启动失败，请直接输入'); }
 }
 const thread = ref(null)
+watch(() => plannerUi.streamText, async () => {
+  const el = thread.value
+  if (!el || el.scrollHeight - el.scrollTop - el.clientHeight > 80) return
+  await nextTick()
+  el.scrollTop = el.scrollHeight
+})
 watch(() => [plannerUi.messages.length, picks.value.length, plannerUi.chatOpen, plannerUi.intake, topic.value], async () => {
   await nextTick()
   if (!thread.value) return
@@ -142,7 +148,8 @@ onUnmounted(() => { recognition?.abort(); });
       <button @click="editPlan()">修改出行条件</button>
     </div>
     <TripQuestions v-if="editing" :topic="topic" @cancel="topic=''" @ask="askCity"/>
-    <div v-if="plannerUi.busy" class="msg waiting"><span>游小满正在整理</span><div class="typing" role="status" aria-label="正在思考"><i></i><i></i><i></i></div></div>
+    <div v-if="plannerUi.streamText" class="msg ai"><ReplyText :text="plannerUi.streamText"/></div>
+    <div v-else-if="plannerUi.busy" class="msg waiting"><span>游小满正在整理</span><div class="typing" role="status" aria-label="正在思考"><i></i><i></i><i></i></div></div>
   </div>
   <nav v-if="!editing" class="tap-tools" aria-label="快捷提问">
     <button :disabled="plannerUi.busy" @click="editPlan()"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg>{{plannerUi.draft?'调整行程':'规划行程'}}</button>
