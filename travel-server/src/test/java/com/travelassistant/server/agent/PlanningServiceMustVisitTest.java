@@ -3,23 +3,41 @@ package com.travelassistant.server.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travelassistant.server.domain.attraction.Attraction;
 import com.travelassistant.server.infrastructure.ai.DeepSeekClient;
+import com.travelassistant.server.infrastructure.jumdata.JumdataScenicClient;
 import com.travelassistant.server.service.agent.PlanDraft;
 import com.travelassistant.server.service.agent.PlanningRequest;
 import com.travelassistant.server.service.agent.PlanningService;
 import com.travelassistant.server.service.agent.PlanningTools;
 import com.travelassistant.server.service.agent.ToolOutcome;
 import com.travelassistant.server.service.agent.TravelGuideComposer;
+import com.travelassistant.server.service.attraction.AttractionService;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class PlanningServiceMustVisitTest {
+
+    @Test
+    void findsWuhanBridgeOutsideTopThirtyBeforeOnlineLookup() {
+        var kb = mock(AttractionService.class);
+        var online = mock(JumdataScenicClient.class);
+        var bridge = attraction("bridge", "武汉长江大桥", "武汉");
+        var other = attraction("other", "鹦鹉洲长江大桥", "武汉");
+        when(kb.byNameInCity("长江大桥", "武汉")).thenReturn(List.of(other, bridge));
+        var tools = new PlanningTools(kb, null, null, null, online);
+        var result = tools.searchMustVisit("长江大桥", "武汉", List.of(other));
+        assertThat(result.value().getFirst()).isEqualTo(bridge);
+        verifyNoInteractions(online);
+    }
 
     @Test
     void matchesBroadMustVisitNameToLocalAttractionAliasAndSchedulesIt() throws Exception {
@@ -57,13 +75,15 @@ class PlanningServiceMustVisitTest {
     private static PlanDraft plan(
             List<Attraction> local, List<Attraction> nameMatches, String mustVisit)
             throws Exception {
-        PlanningTools tools = mock(PlanningTools.class);
-        when(tools.searchByCity(
-                        anyString(), anyInt(), org.mockito.ArgumentMatchers.any(LocalDate.class)))
-                .thenReturn(ToolOutcome.ok(local));
-        when(tools.searchLive(anyString(), anyInt())).thenReturn(ToolOutcome.ok(List.of()));
-        when(tools.searchByName(anyString(), anyInt())).thenReturn(ToolOutcome.ok(nameMatches));
-        when(tools.ticket(anyString(), anyString())).thenReturn(ToolOutcome.failed("票务未配置"));
+        AttractionService kb = mock(AttractionService.class);
+        when(kb.byNameInCity(mustVisit, "北京")).thenReturn(nameMatches);
+        PlanningTools tools = spy(new PlanningTools(kb, null, null, null));
+        doReturn(ToolOutcome.ok(local))
+                .when(tools)
+                .searchByCity(
+                        anyString(), anyInt(), org.mockito.ArgumentMatchers.any(LocalDate.class));
+        doReturn(ToolOutcome.ok(List.of())).when(tools).searchLive(anyString(), anyInt());
+        doReturn(ToolOutcome.failed("票务未配置")).when(tools).ticket(anyString(), anyString());
         DeepSeekClient model = mock(DeepSeekClient.class);
         when(model.configured()).thenReturn(false);
 
@@ -122,6 +142,8 @@ class PlanningServiceMustVisitTest {
                         c -> {
                             assertThat(c.code()).isEqualTo("MUST_VISIT_MISSING");
                             assertThat(c.severity()).isEqualTo("HIGH");
+                            assertThat(c.message()).contains("未匹配", "颐和园");
+                            assertThat(c.suggestion()).doesNotContain("调整日期");
                         });
     }
 

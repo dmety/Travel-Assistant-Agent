@@ -163,27 +163,54 @@ public class PlanningTools {
         }
     }
 
-    /** 按名称/关键词检索候选景点（同样排序后截断）。 */
-    public ToolOutcome<List<Attraction>> searchByName(String keyword, int limit) {
+    /** 先查目的地知识库，再复用已取回的候选，最后才发起区域限定的补查。 */
+    public ToolOutcome<List<Attraction>> searchMustVisit(
+            String keyword, String city, List<Attraction> candidates) {
+        boolean unavailable = false;
+        try {
+            var local = matchingVisits(attractions.byNameInCity(keyword, city), keyword, city);
+            if (!local.isEmpty()) return ToolOutcome.ok(local);
+        } catch (RuntimeException e) {
+            unavailable = true;
+        }
+        var existing = matchingVisits(candidates, keyword, city);
+        if (!existing.isEmpty()) return ToolOutcome.ok(existing);
         if (jumdata != null && jumdata.configured()) {
             try {
-                List<Attraction> live =
-                        jumdata.search(keyword, null, limit).stream()
-                                .map(JumdataScenicSpot::toAttraction)
-                                .toList();
-                if (!live.isEmpty()) {
-                    return ToolOutcome.ok(rank(live).stream().limit(limit).toList());
-                }
+                String province = provinceScope(city);
+                var hits =
+                        province == null
+                                ? jumdata.search(keyword, city, AttractionService.MAX_LIMIT)
+                                : jumdata.searchInProvince(
+                                        keyword, province, AttractionService.MAX_LIMIT);
+                return ToolOutcome.ok(
+                        matchingVisits(
+                                hits.stream().map(JumdataScenicSpot::toAttraction).toList(),
+                                keyword,
+                                city));
             } catch (RuntimeException e) {
-                log.info("聚美智数景点关键词查询不可用，回退本地景点库：{} ({})", keyword, e.getMessage());
+                unavailable = true;
             }
         }
-        try {
-            List<Attraction> all = attractions.byName(keyword, AttractionService.MAX_LIMIT).items();
-            return ToolOutcome.ok(rank(all).stream().limit(limit).toList());
-        } catch (RuntimeException e) {
-            return ToolOutcome.failed("景点检索不可用：" + e.getMessage());
-        }
+        return unavailable ? ToolOutcome.failed("必去点检索暂不可用") : ToolOutcome.ok(List.of());
+    }
+
+    private static List<Attraction> matchingVisits(
+            List<Attraction> hits, String keyword, String city) {
+        String name = AttractionMatching.normalizePlaceName(keyword);
+        String qualified = city.replaceFirst("市$", "") + name;
+        return hits.stream()
+                .filter(a -> AttractionMatching.belongsToDestination(city, a))
+                .filter(a -> AttractionMatching.matchesMustVisit(keyword, a))
+                .sorted(
+                        java.util.Comparator.comparingInt(
+                                a -> {
+                                    String actual = AttractionMatching.normalizePlaceName(a.name());
+                                    return actual.equals(name)
+                                            ? 0
+                                            : actual.equals(qualified) ? 1 : 2;
+                                }))
+                .toList();
     }
 
     /**

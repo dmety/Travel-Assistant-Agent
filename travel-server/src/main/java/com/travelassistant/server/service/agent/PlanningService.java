@@ -1,7 +1,6 @@
 package com.travelassistant.server.service.agent;
 
 import static com.travelassistant.server.service.agent.AttractionMatching.attractionKey;
-import static com.travelassistant.server.service.agent.AttractionMatching.belongsToDestination;
 import static com.travelassistant.server.service.agent.AttractionMatching.matchesMustVisit;
 import static com.travelassistant.server.service.agent.AttractionMatching.normalizePlaceName;
 
@@ -404,24 +403,12 @@ public class PlanningService {
                     notices.add("必去点查询上限4个，剩余点待逐个核对");
                     break;
                 }
-                Attraction match =
-                        regionalCandidates.stream()
-                                .filter(attraction -> matchesMustVisit(name, attraction))
-                                .findFirst()
-                                .orElse(null);
-                if (match == null) {
-                    ToolOutcome<List<Attraction>> found = tools.searchByName(name, 50);
-                    if (found.ok()) {
-                        match =
-                                found.value().stream()
-                                        .filter(attraction -> matchesMustVisit(name, attraction))
-                                        .filter(
-                                                attraction ->
-                                                        belongsToDestination(city, attraction))
-                                        .findFirst()
-                                        .orElse(null);
-                    }
+                var found = tools.searchMustVisit(name, city, regionalCandidates);
+                if (!found.ok()) {
+                    notices.add("必去点「" + name + "」检索暂不可用，请稍后重试");
+                    continue;
                 }
+                Attraction match = found.value().stream().findFirst().orElse(null);
                 if (match == null) {
                     notices.add("必去点「" + name + "」未匹配到「" + city + "」的景点候选，未排入行程");
                 } else {
@@ -615,21 +602,31 @@ public class PlanningService {
         List<DraftCheck> finalChecks = new ArrayList<>(assembled.checks());
         if (request.details() != null) {
             for (String name : request.details().mustVisit()) {
+                var matches = candidates.stream().filter(a -> matchesMustVisit(name, a)).toList();
+                if (matches.isEmpty()) {
+                    finalChecks.add(
+                            new DraftCheck(
+                                    "MUST_VISIT_MISSING",
+                                    "HIGH",
+                                    "mustVisit",
+                                    "未匹配到目的地内的必去点：" + name,
+                                    "请核实目的地、景点全名及排除条件，或稍后重新检索"));
+                    continue;
+                }
                 boolean present =
-                        candidates.stream()
-                                .filter(a -> matchesMustVisit(name, a))
+                        guide.days().stream()
+                                .flatMap(day -> day.slots().stream())
+                                .filter(slot -> "VISIT".equals(slot.kind()))
                                 .anyMatch(
-                                        a ->
-                                                guide.days().stream()
-                                                        .flatMap(day -> day.slots().stream())
+                                        slot ->
+                                                matches.stream()
                                                         .anyMatch(
-                                                                slot ->
-                                                                        slot.kind().equals("VISIT")
-                                                                                && slot.id()
-                                                                                        .endsWith(
-                                                                                                "-visit-"
-                                                                                                        + a
-                                                                                                                .id())));
+                                                                a ->
+                                                                        slot.id()
+                                                                                .endsWith(
+                                                                                        "-visit-"
+                                                                                                + a
+                                                                                                        .id())));
                 if (!present) {
                     finalChecks.add(
                             new DraftCheck(

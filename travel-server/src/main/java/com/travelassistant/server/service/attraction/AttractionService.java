@@ -33,6 +33,12 @@ public class AttractionService {
         return store.curatedForCity(city);
     }
 
+    /** 必去点在目的地内检索，不受城市推荐榜单数量限制。 */
+    public List<Attraction> byNameInCity(String keyword, String city) {
+        ensureAvailable();
+        return store.findByNameInCity(keyword, city);
+    }
+
     /** 按城市或省份查询。 */
     public AttractionQueryResult byCity(String city, Integer limit) {
         // 景点从只读知识库检索；库不可用时抛异常，避免误报为零条结果。

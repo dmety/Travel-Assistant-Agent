@@ -2,6 +2,7 @@ package com.travelassistant.server.service.chat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.travelassistant.server.infrastructure.ai.DeepSeekClient;
 import com.travelassistant.server.service.intent.ConversationState;
 import com.travelassistant.server.service.intent.TravelBudget;
@@ -9,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** User requirements survive history trimming; provider facts never become user requirements. */
 final class TripRequirements {
@@ -40,42 +42,41 @@ final class TripRequirements {
                             old.preferences(),
                             safe);
         }
+        ObjectNode explicit = explicitTrip(mapper, text, old);
         if (model == null || !model.configured() || text.isBlank()) {
-            return withExplicitBudget(old, text);
+            return explicit == null
+                    ? withExplicitBudget(old, text)
+                    : applyPatch(mapper, old, text, explicit);
         }
         try {
             JsonNode patch = extractPatch(model, mapper, old, text, history);
-            String intent = patch.path("intent").asText("question");
-            if (!Set.of("start", "update", "confirm", "preview", "weather", "question")
-                    .contains(intent)) {
-                throw new IllegalArgumentException("invalid intent");
-            }
-            if (!intent.equals("start")) {
-                Map<String, Integer> datedVisits = explicitVisitDates(old, text);
-                if (!datedVisits.isEmpty()
-                        && patch
-                                instanceof com.fasterxml.jackson.databind.node.ObjectNode mutable) {
-                    if (!text.matches("(?s).*(出发|启程|返程|返回|回程|改期|行程日期|旅行日期|旅行时间).*")) {
-                        mutable.remove("departDate");
-                        mutable.remove("returnDate");
-                    }
-                    var detail = mutable.withObject("details");
-                    Map<String, Object> assignments = new LinkedHashMap<>();
-                    if (old.planning().get("details") instanceof Map<?, ?> prior
-                            && prior.get("visitDays") instanceof Map<?, ?> saved) {
-                        saved.forEach((k, v) -> assignments.put(k.toString(), v));
-                    }
-                    assignments.putAll(datedVisits);
-                    detail.set("visitDays", mapper.valueToTree(assignments));
+            if (explicit != null && patch instanceof ObjectNode obj) {
+                if (!obj.hasNonNull("city") && explicit.hasNonNull("city"))
+                    obj.set("city", explicit.get("city"));
+                obj.set("days", explicit.get("days"));
+                for (String key : List.of("travelers", "departDate", "budget")) {
+                    if (explicit.has(key) && !obj.hasNonNull(key)) obj.set(key, explicit.get(key));
                 }
+                if (!obj.path("details").isObject()) obj.putObject("details");
+                explicit.path("details")
+                        .fields()
+                        .forEachRemaining(
+                                e -> {
+                                    var details = obj.withObject("details");
+                                    if (!details.hasNonNull(e.getKey())
+                                            || details.path(e.getKey()).isEmpty()
+                                                    && details.path(e.getKey()).isArray())
+                                        details.set(e.getKey(), e.getValue());
+                                });
+                if (!obj.hasNonNull("intent")
+                        || "question".equals(obj.path("intent").asText())
+                        || "update".equals(explicit.path("intent").asText())
+                                && "start".equals(obj.path("intent").asText()))
+                    obj.set("intent", explicit.get("intent"));
             }
-            if (text.strip().matches("(?:出方案|生成方案|开始规划|确认开始规划|就这样安排吧)[。！!]?")) {
-                intent = "confirm";
-            }
-            Map<String, Object> planning = mergePlanningState(mapper, old, patch, intent);
-            Map<String, Object> details = mergeTripDetails(mapper, old, text, patch, planning);
-            return buildConversationState(old, text, patch, intent, planning, details);
+            return applyPatch(mapper, old, text, patch);
         } catch (RuntimeException | java.io.IOException ignored) {
+            if (explicit != null) return applyPatch(mapper, old, text, explicit);
             Map<String, Object> failed = new LinkedHashMap<>(old.planning());
             failed.put("_understandingError", true);
             return withExplicitBudget(
@@ -88,6 +89,94 @@ final class TripRequirements {
                             failed),
                     text);
         }
+    }
+
+    // 只兜底明确的规划指令，不把景点介绍、否定句或“第三天”当成新行程。
+    private static final Pattern TRIP =
+            Pattern.compile(
+                    "^(?:请|帮我|请帮我)?(?:直接)?(重新生成|生成|规划|安排|改成|改为|调整为)([\\p{IsHan}]{2,8}?)?([0-9一二两三四五六七八九十]{1,3})(?:日游|天游|天(?!气))");
+    private static final Pattern DATE =
+            Pattern.compile("(\\d{4})[年-](\\d{1,2})[月-](\\d{1,2})[日号]?");
+    private static final Pattern PEOPLE =
+            Pattern.compile("(?:^|[，,。\\s])(?:共|一共)?(\\d{1,2})人(?=[，,。\\s]|$)");
+    private static final Pattern MUST =
+            Pattern.compile("(?:^|[，,。\\s])必去[：:]?([\\p{IsHan}]{2,16})(?=[，,。\\s]|$)");
+
+    private static ObjectNode explicitTrip(
+            ObjectMapper mapper, String text, ConversationState old) {
+        var match = TRIP.matcher(text.strip());
+        if (!match.find() || text.matches("(?s).*(?:[？?]|不要生成|先不|别规划|不用规划|不确定|还是|或者).*"))
+            return null;
+        String city = match.group(2);
+        boolean revision =
+                Set.of("改成", "改为", "调整为", "重新生成").contains(match.group(1)) && old.city() != null;
+        if (city == null && !revision || city != null && city.matches(".*(从|出发|到|玩|第|去|一下|行程|为).*"))
+            return null;
+        BigDecimal days = TravelBudget.budgetValue(match.group(3));
+        if (days == null || days.signum() <= 0 || days.compareTo(BigDecimal.valueOf(30)) > 0)
+            return null;
+        var patch =
+                mapper.createObjectNode()
+                        .put("intent", revision ? "update" : "start")
+                        .put("days", days.intValue());
+        if (city != null) patch.put("city", city);
+        var amount = budgetFromText(text);
+        if (amount != null) patch.put("budget", amount);
+        var people = PEOPLE.matcher(text);
+        if (people.find()) patch.put("travelers", Integer.parseInt(people.group(1)));
+        var date = DATE.matcher(text);
+        if (date.find() && !revision && !text.matches("(?s).*(?:返程|返回|回程|回来|回去).*")) {
+            try {
+                patch.put(
+                        "departDate",
+                        LocalDate.of(
+                                        Integer.parseInt(date.group(1)),
+                                        Integer.parseInt(date.group(2)),
+                                        Integer.parseInt(date.group(3)))
+                                .toString());
+            } catch (java.time.DateTimeException ignored) {
+                /* 无效日期留待补问 */
+            }
+        }
+        var details = patch.putObject("details");
+        var must = MUST.matcher(text);
+        while (must.find()) details.withArray("mustVisit").add(must.group(1));
+        if (text.contains("市内地铁")) details.put("transportMode", "TRANSIT");
+        if (text.contains("不需要住宿")) details.put("lodgingPreference", "不需要住宿");
+        return patch;
+    }
+
+    private static ConversationState applyPatch(
+            ObjectMapper mapper, ConversationState old, String text, JsonNode patch) {
+        String intent = patch.path("intent").asText("question");
+        if (!Set.of("start", "update", "confirm", "preview", "weather", "question")
+                .contains(intent)) {
+            throw new IllegalArgumentException("invalid intent");
+        }
+        if (!intent.equals("start")) {
+            Map<String, Integer> datedVisits = explicitVisitDates(old, text);
+            if (!datedVisits.isEmpty()
+                    && patch instanceof com.fasterxml.jackson.databind.node.ObjectNode mutable) {
+                if (!text.matches("(?s).*(出发|启程|返程|返回|回程|改期|行程日期|旅行日期|旅行时间).*")) {
+                    mutable.remove("departDate");
+                    mutable.remove("returnDate");
+                }
+                var detail = mutable.withObject("details");
+                Map<String, Object> assignments = new LinkedHashMap<>();
+                if (old.planning().get("details") instanceof Map<?, ?> prior
+                        && prior.get("visitDays") instanceof Map<?, ?> saved) {
+                    saved.forEach((k, v) -> assignments.put(k.toString(), v));
+                }
+                assignments.putAll(datedVisits);
+                detail.set("visitDays", mapper.valueToTree(assignments));
+            }
+        }
+        if (text.strip().matches("(?:出方案|生成方案|开始规划|确认开始规划|就这样安排吧)[。！!]?")) {
+            intent = "confirm";
+        }
+        Map<String, Object> planning = mergePlanningState(mapper, old, patch, intent);
+        Map<String, Object> details = mergeTripDetails(mapper, old, text, patch, planning);
+        return buildConversationState(old, text, patch, intent, planning, details);
     }
 
     private static Map<String, Integer> explicitVisitDates(ConversationState state, String text) {
@@ -506,6 +595,9 @@ final class TripRequirements {
                 details.put("restDays", List.of(1, old.days()));
             }
         }
+        if (text.matches("(?s).*(其他景点随意|搭配其他景点|不限于必去点).*")) {
+            details.remove("onlyMustVisit");
+        }
         if (text.contains("只保留") || text.contains("仅保留")) {
             details.put("onlyMustVisit", true);
         }
@@ -575,7 +667,8 @@ final class TripRequirements {
                 planning.put(field, value);
             }
         }
-        if (patch.has("evidence")) {
+        planning.remove("_requirementEvidence");
+        if (patch.path("evidence").isObject()) {
             planning.put(
                     "_requirementEvidence", mapper.convertValue(patch.get("evidence"), Map.class));
         }
@@ -618,6 +711,7 @@ final class TripRequirements {
           键：D1-breakfast/D1-lunch/D1-dinner表示第1天三餐，D1-hotel表示第1晚，intercity-out/intercity-back表示去返程；其他天替换数字。
           预算和期望花费不是确认费用，不能填此对象；人均报价仅在人数明确时乘人数，未知键不猜。
           纠错、指出漏掉景点是update，必须提取被遗漏的必去景点及交通限制，不能作为新旅行清空旧条件。只询问修改方法且暂不生成时是question。
+          修改天数时只更新days，不沿用旧返程日。必去某景点不等于只去该景点，其他景点随意时不要设置onlyMustVisit。
           start仅用于发起新旅行；补充日期人数偏好用update；明确开始规划用confirm；先出初稿用preview。
           问天气用weather；一般问答、读图、否定规划用question。数组仅输出本轮涉及内容。
           """,
@@ -648,6 +742,15 @@ final class TripRequirements {
         return patch;
     }
 
+    private static boolean validDate(String value) {
+        try {
+            LocalDate.parse(value);
+            return true;
+        } catch (java.time.DateTimeException invalid) {
+            return false;
+        }
+    }
+
     private static ConversationState buildConversationState(
             ConversationState old,
             String text,
@@ -659,6 +762,23 @@ final class TripRequirements {
         String city =
                 patch.hasNonNull("city") ? patch.get("city").asText() : fresh ? null : old.city();
         Integer days = positive(patch, "days", fresh ? null : old.days());
+        // 旧版 Web 会把上一轮请求同时存进 planning；工具参数只使用当前轮的顶层字段。
+        planning.keySet()
+                .removeAll(List.of("days", "destination", "travelers", "budget", "preferences"));
+        if (text.matches("(?s).*(?:返程|返回|回程|回来|回去).*") && patch.hasNonNull("returnDate")) {
+            planning.put("_fixedReturn", true);
+        }
+        if (days != null
+                && days <= 30
+                && (!days.equals(old.days()) || patch.hasNonNull("departDate"))
+                && planning.get("departDate") instanceof String start
+                && validDate(start)
+                && !Boolean.TRUE.equals(planning.get("_fixedReturn"))
+                && (!patch.hasNonNull("returnDate")
+                        || Objects.equals(
+                                old.planning().get("returnDate"), planning.get("returnDate")))) {
+            planning.put("returnDate", LocalDate.parse(start).plusDays(days - 1L).toString());
+        }
         Integer people = positive(patch, "travelers", fresh ? null : old.travelers());
         BigDecimal budget = budget(patch, fresh, old.budget());
         List<String> prefs = new ArrayList<>(fresh ? List.of() : old.preferences());

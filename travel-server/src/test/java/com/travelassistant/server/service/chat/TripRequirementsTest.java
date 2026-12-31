@@ -11,6 +11,91 @@ import org.junit.jupiter.api.Test;
 
 class TripRequirementsTest {
     @Test
+    void keepExplicitReturnAndDoNotTreatQuestionsAsCommands() {
+        var mapper = new ObjectMapper();
+        var model = mock(DeepSeekClient.class);
+        when(model.configured()).thenReturn(true);
+        when(model.complete(anyString(), anyString()))
+                .thenReturn(
+                        "{\"intent\":\"start\",\"city\":\"武汉\",\"days\":1,\"departDate\":\"2027-01-16\",\"returnDate\":\"2027-01-16\"}",
+                        "{\"intent\":\"update\",\"days\":3}",
+                        "invalid");
+        var old =
+                TripRequirements.update(model, mapper, ConversationState.empty(), "武汉1月16日出发，当天返程");
+        var longer = TripRequirements.update(model, mapper, old, "改成三天");
+        assertThat(longer.days()).isEqualTo(3);
+        assertThat(longer.planning()).containsEntry("returnDate", "2027-01-16");
+        var question = TripRequirements.update(model, mapper, longer, "改成武汉两日游可以吗？");
+        assertThat(question.days()).isEqualTo(3);
+        assertThat(question.planning()).containsEntry("_intent", "question");
+    }
+
+    @Test
+    void retainsExplicitTripEvenWhenExtractionFailsOrOnlyReturnsBudget() throws Exception {
+        var mapper = new ObjectMapper();
+        var model = mock(DeepSeekClient.class);
+        when(model.configured()).thenReturn(true);
+        when(model.complete(anyString(), anyString()))
+                .thenReturn("invalid", "{\"intent\":\"confirm\",\"budget\":1000}");
+        for (int i = 0; i < 2; i++) {
+            var state =
+                    TripRequirements.update(
+                            model,
+                            mapper,
+                            ConversationState.empty(),
+                            "请直接生成武汉一日游草案，2027年1月16日，2人，总预算1000元，市内地铁出行，必去长江大桥，其他景点随意，不需要住宿。确认开始规划。");
+            assertThat(state.city()).isEqualTo("武汉");
+            assertThat(state.days()).isEqualTo(1);
+            assertThat(state.travelers()).isEqualTo(2);
+            assertThat(state.budget()).isEqualByComparingTo("1000");
+            assertThat(state.planning()).containsEntry("departDate", "2027-01-16");
+            var details = mapper.valueToTree(state.planning()).path("details");
+            assertThat(details.path("mustVisit").get(0).asText()).isEqualTo("长江大桥");
+            assertThat(details.path("transportMode").asText()).isEqualTo("TRANSIT");
+            assertThat(details.path("budgetScope").asText()).isEqualTo("group_total");
+            assertThat(details.path("lodgingPreference").asText()).isEqualTo("不需要住宿");
+        }
+    }
+
+    @Test
+    void revisionUpdatesLegacyWebDatesAndToolArguments() throws Exception {
+        var mapper = new ObjectMapper();
+        var model = mock(DeepSeekClient.class);
+        when(model.configured()).thenReturn(true);
+        when(model.complete(anyString(), anyString()))
+                .thenReturn("{\"intent\":\"preview\",\"days\":1}");
+        var old =
+                new ConversationState(
+                        "武汉",
+                        1,
+                        2,
+                        null,
+                        java.util.List.of(),
+                        java.util.Map.of(
+                                "days",
+                                1,
+                                "departDate",
+                                "2027-01-16",
+                                "returnDate",
+                                "2027-01-16",
+                                "details",
+                                java.util.Map.of("mustVisit", java.util.List.of("长江大桥"))));
+        var updated = TripRequirements.update(model, mapper, old, "改成武汉三日游，必去长江大桥，请直接重新生成三天的草案。");
+        assertThat(updated.days()).isEqualTo(3);
+        assertThat(updated.planning())
+                .doesNotContainKey("days")
+                .containsEntry("returnDate", "2027-01-18");
+        var args =
+                mapper.readTree(
+                        new PlanningArguments(mapper)
+                                .inheritPlanning(
+                                        "{\"days\":1,\"returnDate\":\"2027-01-16\"}", updated));
+        assertThat(args.path("days").asInt()).isEqualTo(3);
+        assertThat(args.path("returnDate").asText()).isEqualTo("2027-01-18");
+        assertThat(args.at("/details/mustVisit/0").asText()).isEqualTo("长江大桥");
+    }
+
+    @Test
     void firstTripCannotBypassCollectionWhenModelCallsItAnUpdate() {
         var model = mock(DeepSeekClient.class);
         when(model.configured()).thenReturn(true);

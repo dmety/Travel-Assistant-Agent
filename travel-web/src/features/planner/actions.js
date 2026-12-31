@@ -182,12 +182,15 @@ export function editPlan(source) {
 async function buildPlan(options) {
   const {city,days,details={},...rest}=options;
   const context={...rest,destination:city,days,details};
-  if (context.departDate) context.returnDate=returnDay(context.departDate,days);
+  if (context.departDate && !context.returnDate) context.returnDate=returnDay(context.departDate,days);
   const env=await post('/api/agent/invoke',{intent:'PLAN_DRAFT',context});
   const draft=draftFrom(env);
   if (!draft?.dailySchedules?.some(d=>d.items?.length))
     throw new Error('暂时没有可安排的景点，请换个目的地或稍后重试。');
-  state={city,days,planning:context};
+  // 人数、预算和天数只存一份，防止下一轮工具参数继承旧草案的天数。
+  const planning={details};
+  for (const k of ['departDate','returnDate']) if (context[k]) planning[k]=context[k];
+  state={city,days,planning};
   for (const k of ['travelers','budget','currency','preferences']) if (context[k]!=null) state[k]=context[k];
   titleFrom(state);
   ui.intake=null; ui.collapsed=false;
@@ -232,7 +235,7 @@ export async function applyDates(departDate,returnDate) {
   const source=draftState || state;
   const destination=ui.draft.destination || ui.draftCity || source.city || source.destination;
   const planning={...source.planning,departDate,returnDate};
-  const context={destination,departDate,returnDate,days,details:planning};
+  const context={destination,departDate,returnDate,days,details:planning.details || {}};
   for (const k of ['travelers','budget','currency','preferences']) {
     if (source[k]!=null) context[k]=source[k];
   }
