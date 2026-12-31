@@ -53,6 +53,7 @@ export async function streamChat(payload, onUpdate) {
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '', text = '';
+  const announced = new Set();
   try {
     while (true) {
       const chunk = await reader.read();
@@ -69,6 +70,11 @@ export async function streamChat(payload, onUpdate) {
         if (type === 'error') throw new Error(data.message || '回复失败，请重试');
         if (type === 'progress' && !text) onUpdate(data.message);
         if (type === 'token') {
+          // 同一种工具可能连续查询多个地点，只展示一次相同的查询提示。
+          if (/^我先查询：[^\n]+。\n\n$/.test(data.text)) {
+            if (announced.has(data.text)) continue;
+            announced.add(data.text);
+          }
           text += data.text;
           onUpdate(text);
         }

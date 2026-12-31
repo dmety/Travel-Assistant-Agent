@@ -75,15 +75,26 @@ function toggleSpeech() {
   try { if (listening.value) recognition.stop(); else recognition.start(); } catch { notify('语音输入启动失败，请直接输入'); }
 }
 const thread = ref(null)
-watch(() => plannerUi.streamText, async () => {
+watch(() => plannerUi.streamText, async text => {
   const el = thread.value
-  if (!el || el.scrollHeight - el.scrollTop - el.clientHeight > 80) return
+  if (!text || !el || el.scrollHeight - el.scrollTop - el.clientHeight > 80) return
   await nextTick()
   el.scrollTop = el.scrollHeight
 })
-watch(() => [plannerUi.messages.length, picks.value.length, plannerUi.chatOpen, plannerUi.intake, topic.value], async () => {
+watch(() => [plannerUi.messages.length, picks.value.length, plannerUi.chatOpen, plannerUi.intake, topic.value], async ([count], [previous]) => {
+  const incoming = count > previous && plannerUi.messages.at(-1)?.role === 'assistant'
+  const el = thread.value
+  if (incoming && el && el.scrollHeight - el.scrollTop - el.clientHeight > 80) return
   await nextTick()
   if (!thread.value) return
+  // 回答和卡片同时落地时，从回答开头阅读，避免滚到最后一张卡片。
+  if (incoming) {
+    const reply = thread.value.querySelector('.latest-reply')
+    if (reply) {
+      thread.value.scrollTop += reply.getBoundingClientRect().top - thread.value.getBoundingClientRect().top - 12
+      return
+    }
+  }
   const form = thread.value.querySelector('form')
   if (form && form.offsetHeight > thread.value.clientHeight) form.scrollIntoView({block:'start'})
   else thread.value.scrollTop = thread.value.scrollHeight
@@ -121,12 +132,12 @@ onUnmounted(() => { recognition?.abort(); });
       </template>
       <p v-if="guide && !picks.length">{{guide.loading?'正在整理看点…':'可以点下方的美食或天气，看看出发前需要准备什么。'}}</p>
     </div>
-    <div v-for="(m,i) in plannerUi.messages" :key="i" :class="['msg',m.role === 'assistant' ? 'ai' : m.role]">
+    <div v-for="(m,i) in plannerUi.messages" :key="i" :class="['msg',m.role === 'assistant' ? 'ai' : m.role, {'latest-reply': i === plannerUi.messages.length-1 && m.role === 'assistant'}]">
       <div v-if="m.role === 'user'" class="bubble">{{ m.text }}</div>
       <div v-else-if="m.role === 'error'" class="notice" role="alert">{{ m.text }}</div>
       <template v-else><div class="msg-who">游小满 <span>AI 生成</span></div>
         <div class="ai-block">
-        <ReplyText :text="m.text"/>
+        <ReplyText :text="m.text" :show-full="i === plannerUi.messages.length-1"/>
         <template v-for="(c,j) in m.cards || []" :key="j">
           <button v-if="c.type==='requirements' && i===plannerUi.messages.length-1" class="open-plan" :disabled="plannerUi.busy" @click="editPlan(c.data)">补充出行条件 →</button>
           <button v-else-if="c.type==='weather_retry' && i===plannerUi.messages.length-1" class="open-plan" :disabled="plannerUi.busy" @click="askWeather(c.data.city)">重新查询天气 ↗</button>
@@ -148,7 +159,10 @@ onUnmounted(() => { recognition?.abort(); });
       <button @click="editPlan()">修改出行条件</button>
     </div>
     <TripQuestions v-if="editing" :topic="topic" @cancel="topic=''" @ask="askCity"/>
-    <div v-if="plannerUi.streamText" class="msg ai"><ReplyText :text="plannerUi.streamText"/></div>
+    <div v-if="plannerUi.streamText" class="msg ai">
+      <div class="msg-who">游小满 <span>AI 生成</span></div>
+      <div class="ai-block"><ReplyText :text="plannerUi.streamText" show-full/></div>
+    </div>
     <div v-else-if="plannerUi.busy" class="msg waiting"><span>游小满正在整理</span><div class="typing" role="status" aria-label="正在思考"><i></i><i></i><i></i></div></div>
   </div>
   <nav v-if="!editing" class="tap-tools" aria-label="快捷提问">

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, useId, watch } from 'vue'
-const props = defineProps({text:String})
+const props = defineProps({text:String, showFull:Boolean})
 const open = ref(false)
 const id = useId()
 watch(()=>props.text,()=>{open.value=false})
@@ -8,6 +8,7 @@ const full = computed(()=>String(props.text || '').replaceAll('下方攻略卡',
 // 只在整句边界折叠，含执行限制的答复保留全文。
 const preview = computed(()=>{
   const text=full.value
+  if (props.showFull) return text
   if (text.length<=110 || /预约|限流|闭[馆园]|关闭|停运|暂停|危险|安全|预警|风险|冲突|不可|无法|未能|失败|取消|超出|拒绝|注意|务必|确认开始规划/.test(text)) return text
   const ends=[...text.matchAll(/[。！？\n]/gu)].map(m=>m.index+1)
   const end=ends.find(n=>n>=46 && n<=110) || ends.find(n=>n>=18 && n<=125)
